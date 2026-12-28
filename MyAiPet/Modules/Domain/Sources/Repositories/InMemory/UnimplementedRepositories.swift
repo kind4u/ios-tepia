@@ -63,6 +63,19 @@ public struct UnimplementedChatActivityStore: ChatActivityStore {
     }
 }
 
+public struct UnimplementedIntroStore: IntroStore {
+    public init() {}
+
+    public func hasSeenIntro() -> Bool {
+        reportIssue("Unimplemented: IntroStore.hasSeenIntro")
+        return true
+    }
+
+    public func markIntroSeen() {
+        reportIssue("Unimplemented: IntroStore.markIntroSeen")
+    }
+}
+
 public struct UnimplementedDevToolsRepository: DevToolsRepository {
     public init() {}
 

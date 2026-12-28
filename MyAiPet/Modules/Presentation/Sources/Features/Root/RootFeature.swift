@@ -11,14 +11,29 @@ private enum PersonaRepositoryKey: DependencyKey {
     static var previewValue: PersonaRepository { InMemoryPersonaRepository() }
 }
 
+private enum IntroStoreKey: DependencyKey {
+    static var liveValue: IntroStore {
+        fatalError("IntroStore must be provided via prepareDependencies at app launch.")
+    }
+
+    static var testValue: IntroStore { UnimplementedIntroStore() }
+
+    static var previewValue: IntroStore { InMemoryIntroStore() }
+}
+
 extension DependencyValues {
+    public var introStore: IntroStore {
+        get { self[IntroStoreKey.self] }
+        set { self[IntroStoreKey.self] = newValue }
+    }
+
     public var personaRepository: PersonaRepository {
         get { self[PersonaRepositoryKey.self] }
         set { self[PersonaRepositoryKey.self] = newValue }
     }
 }
 
-/// 서버에 이 사용자의 페르소나가 없으면 온보딩부터 보여 줘요.
+/// 앱을 처음 켜면 소개부터 보여 주고, 서버에 이 사용자의 페르소나가 없으면 온보딩부터 보여 줘요.
 @Reducer
 public struct RootFeature: Sendable {
     @ObservableState
@@ -27,6 +42,7 @@ public struct RootFeature: Sendable {
     public enum State: Equatable {
         case loading
         case failed
+        case intro(IntroFeature.State)
         case onboarding(PersonaOnboardingFeature.State)
         case chat(ChatFeature.State)
 
@@ -39,10 +55,12 @@ public struct RootFeature: Sendable {
         case task
         case retryTapped
         case loaded(Result<PersonaSnapshot, any Error>)
+        case intro(IntroFeature.Action)
         case onboarding(PersonaOnboardingFeature.Action)
         case chat(ChatFeature.Action)
     }
 
+    @Dependency(\.introStore) var introStore
     @Dependency(\.personaRepository) var personaRepository
 
     public init() {}
@@ -51,6 +69,10 @@ public struct RootFeature: Sendable {
         Reduce { state, action in
             switch action {
             case .task:
+                guard introStore.hasSeenIntro() else {
+                    state = .intro(IntroFeature.State())
+                    return .none
+                }
                 return .run { send in
                     await send(.loaded(Result { try await personaRepository.load() }))
                 }
@@ -71,6 +93,11 @@ public struct RootFeature: Sendable {
                 state = .failed
                 return .none
 
+            case .intro(.delegate(.finished)):
+                introStore.markIntroSeen()
+                state = .loading
+                return .none
+
             case .onboarding(.delegate(.finished(let persona, let catalog))):
                 state = .chat(ChatFeature.State(persona: persona, catalog: catalog))
                 return .none
@@ -80,9 +107,12 @@ public struct RootFeature: Sendable {
                 state = .onboarding(PersonaOnboardingFeature.State(catalog: chat.catalog))
                 return .none
 
-            case .onboarding, .chat:
+            case .intro, .onboarding, .chat:
                 return .none
             }
+        }
+        .ifCaseLet(\.intro, action: \.intro) {
+            IntroFeature()
         }
         .ifCaseLet(\.onboarding, action: \.onboarding) {
             PersonaOnboardingFeature()

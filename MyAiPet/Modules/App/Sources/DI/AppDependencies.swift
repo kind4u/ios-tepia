@@ -14,6 +14,8 @@ enum AppDependencies {
 
     static let chatActivityStore: ChatActivityStore = UserDefaultsChatActivityStore()
 
+    static let introStore: IntroStore = UserDefaultsIntroStore()
+
     static let stepRepository: StepRepository = CoreMotionStepRepository()
 
     static let devToolsRepository: DevToolsRepository = RemoteDevToolsRepository(apiClient: apiClient)

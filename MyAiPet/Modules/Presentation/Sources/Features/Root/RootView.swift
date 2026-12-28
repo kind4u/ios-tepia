@@ -23,6 +23,11 @@ public struct RootView: View {
                 Button("다시 시도") { store.send(.retryTapped) }
             }
 
+        case .intro:
+            if let store = store.scope(state: \.intro, action: \.intro) {
+                IntroView(store: store)
+            }
+
         case .onboarding:
             if let store = store.scope(state: \.onboarding, action: \.onboarding) {
                 PersonaOnboardingView(store: store)

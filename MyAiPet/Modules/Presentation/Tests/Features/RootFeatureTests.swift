@@ -6,11 +6,37 @@ import Testing
 @Suite("루트")
 @MainActor
 struct RootFeatureTests {
+    @Test("앱을 처음 켜면 소개를 보여 주고, 마치면 다시 보여 주지 않는다")
+    func task_firstLaunch_showsIntroOnce() async {
+        let introStore = InMemoryIntroStore()
+        let store = TestStore(initialState: RootFeature.State()) {
+            RootFeature()
+        } withDependencies: {
+            $0.introStore = introStore
+            $0.personaRepository = InMemoryPersonaRepository(persona: nil)
+        }
+
+        await store.send(.task) {
+            $0 = .intro(IntroFeature.State())
+        }
+        await store.send(.intro(.skipTapped))
+        await store.receive(\.intro.delegate.finished) {
+            $0 = .loading
+        }
+        #expect(introStore.hasSeenIntro())
+
+        await store.send(.task)
+        await store.receive(\.loaded) {
+            $0 = .onboarding(PersonaOnboardingFeature.State(catalog: .sample))
+        }
+    }
+
     @Test("저장된 페르소나가 없으면 온보딩부터 보여 준다")
     func task_withoutPersona_showsOnboarding() async {
         let store = TestStore(initialState: RootFeature.State()) {
             RootFeature()
         } withDependencies: {
+            $0.introStore = InMemoryIntroStore(hasSeenIntro: true)
             $0.personaRepository = InMemoryPersonaRepository(persona: nil)
         }
 
@@ -26,6 +52,7 @@ struct RootFeatureTests {
         let store = TestStore(initialState: RootFeature.State()) {
             RootFeature()
         } withDependencies: {
+            $0.introStore = InMemoryIntroStore(hasSeenIntro: true)
             $0.personaRepository = InMemoryPersonaRepository(persona: nil, candidates: candidates)
         }
 
@@ -41,6 +68,7 @@ struct RootFeatureTests {
         let store = TestStore(initialState: RootFeature.State()) {
             RootFeature()
         } withDependencies: {
+            $0.introStore = InMemoryIntroStore(hasSeenIntro: true)
             $0.personaRepository = InMemoryPersonaRepository(persona: persona)
         }
 
@@ -55,6 +83,7 @@ struct RootFeatureTests {
         let store = TestStore(initialState: RootFeature.State()) {
             RootFeature()
         } withDependencies: {
+            $0.introStore = InMemoryIntroStore(hasSeenIntro: true)
             $0.personaRepository = FailingPersonaRepository()
         }
 

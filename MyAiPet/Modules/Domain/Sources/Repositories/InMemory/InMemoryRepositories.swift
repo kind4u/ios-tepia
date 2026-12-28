@@ -125,6 +125,22 @@ public final class InMemoryChatActivityStore: ChatActivityStore {
     }
 }
 
+public final class InMemoryIntroStore: IntroStore {
+    private let hasSeen: Mutex<Bool>
+
+    public init(hasSeenIntro: Bool = false) {
+        hasSeen = Mutex(hasSeenIntro)
+    }
+
+    public func hasSeenIntro() -> Bool {
+        hasSeen.withLock { $0 }
+    }
+
+    public func markIntroSeen() {
+        hasSeen.withLock { $0 = true }
+    }
+}
+
 public struct InMemoryDevToolsRepository: DevToolsRepository {
     public init() {}
 
