@@ -7,9 +7,61 @@ struct ChatView: View {
     @Bindable var store: StoreOf<ChatFeature>
     @Environment(\.scenePhase) private var scenePhase
     @FocusState private var isInputFocused: Bool
+    @State private var sceneHeight: CGFloat = 0
+    @State private var topInset: CGFloat = 0
+
+    private var sceneLift: CGFloat { isInputFocused ? sceneHeight * 0.11 : 0 }
+
+    private var chatTop: CGFloat { max(0, sceneHeight * PetRoom.stageBottom - sceneLift - topInset) }
 
     var body: some View {
         VStack(spacing: 0) {
+            header
+                .frame(height: chatTop, alignment: .top)
+            conversation
+            inputBar
+        }
+        .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.top } action: { topInset = $0 }
+        .background {
+            TimelineView(.everyMinute) { context in
+                PetRoom(
+                    breedCode: store.persona.breedCode,
+                    stage: store.persona.stage,
+                    room: store.room,
+                    time: store.timeOverride ?? TimeOfDay(date: context.date),
+                    placement: store.placement,
+                    thought: store.thought
+                )
+            }
+                .offset(y: -sceneLift)
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { sceneHeight = $0 }
+                .ignoresSafeArea()
+                .onTapGesture { isInputFocused = false }
+        }
+        .animation(.easeOut(duration: 0.25), value: isInputFocused)
+        .task(id: scenePhase) {
+            guard scenePhase == .active else { return }
+            await store.send(.sceneBecameActive).finish()
+        }
+        .onChange(of: scenePhase) {
+            if scenePhase == .background { store.send(.sceneEnteredBackground) }
+        }
+        .sheet(item: $store.scope(state: \.destination?.profileEditor, action: \.destination.profileEditor)) { store in
+            ProfileEditorView(store: store)
+        }
+        .sheet(item: $store.scope(state: \.destination?.guardTest, action: \.destination.guardTest)) { store in
+            GuardTestView(store: store)
+        }
+        .sheet(item: $store.scope(state: \.destination?.walkCalendar, action: \.destination.walkCalendar)) { store in
+            WalkCalendarView(store: store)
+        }
+        .fullScreenCover(item: $store.scope(state: \.destination?.intro, action: \.destination.intro)) { store in
+            IntroView(store: store)
+        }
+    }
+
+    private var header: some View {
+        VStack(spacing: 10) {
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("🐶 \(store.persona.safeName) · \(store.persona.ageDescription)")
@@ -29,51 +81,73 @@ struct ChatView: View {
                     .labelStyle(.iconOnly)
                     .disabled(store.isSending || store.messages.isEmpty)
                 #if DEBUG
-                Button("입력 검사 테스트", systemImage: "checklist") { presentSheet(.guardTestTapped) }
-                    .labelStyle(.iconOnly)
+                Menu("개발 도구", systemImage: "wrench.and.screwdriver") {
+                    Button("입력 검사 테스트", systemImage: "checklist") { presentSheet(.guardTestTapped) }
+                    Button("소개 다시 보기", systemImage: "sparkles") { presentSheet(.introReplayTapped) }
+                    Picker("방 배경", selection: $store.room) {
+                        ForEach(RoomTemplate.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                    }
+                    Picker("시간대", selection: $store.timeOverride) {
+                        Text("지금 시각").tag(TimeOfDay?.none)
+                        ForEach(TimeOfDay.allCases, id: \.self) { Text($0.rawValue).tag(TimeOfDay?.some($0)) }
+                    }
+                    Picker("자세", selection: Binding(
+                        get: { store.placement?.pose ?? .stand },
+                        set: { store.send(.poseSelected($0)) }
+                    )) {
+                        ForEach(PetPose.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                    }
+                    Button("자리 옮기기", systemImage: "arrow.left.and.right") { store.send(.petMoveTapped) }
+                    Button("생각 풍선 띄우기", systemImage: "bubble") { store.send(.thoughtPreviewTapped) }
+                }
+                .labelStyle(.iconOnly)
                 #endif
             }
-            .padding([.horizontal, .top])
 
             MoodGauge(mood: store.mood)
-                .padding(.horizontal)
-                .padding(.top, 10)
+        }
+        .padding(12)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16))
+        .padding(.horizontal, 12)
+        .padding(.top, 4)
+    }
 
-            Divider()
-                .padding(.top)
-
-            ScrollViewReader { proxy in
-                ScrollView {
-                    LazyVStack(spacing: 20) {
-                        if store.messages.isEmpty {
-                            Text("🐶\n\(store.persona.safeName)에게 말을 걸어 보세요")
-                                .multilineTextAlignment(.center)
-                                .foregroundStyle(.secondary)
-                                .padding(.top, 40)
-                        }
-                        ForEach(store.messages) { message in
-                            MessageBubble(message: message)
-                                .id(message.id)
-                        }
-                        if store.isSending {
-                            ProgressView()
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                        }
+    private var conversation: some View {
+        ScrollViewReader { proxy in
+            ScrollView {
+                LazyVStack(spacing: 20) {
+                    if store.messages.isEmpty {
+                        Text("\(store.persona.safeName)에게 말을 걸어 보세요")
+                            .font(.subheadline)
+                            .floorCaption()
+                            .padding(.top, 24)
                     }
-                    .padding()
-                }
-                .onChange(of: store.messages.count) {
-                    if let last = store.messages.last {
-                        withAnimation { proxy.scrollTo(last.id, anchor: .bottom) }
+                    ForEach(store.messages) { message in
+                        MessageBubble(message: message)
+                            .id(message.id)
+                    }
+                    if store.isSending {
+                        TypingBubble()
+                            .id(TypingBubble.scrollID)
+                            .frame(maxWidth: .infinity, alignment: .leading)
                     }
                 }
+                .padding()
             }
+            .scrollDismissesKeyboard(.immediately)
+            .onTapGesture { isInputFocused = false }
+            .onChange(of: store.messages.count) { scrollToLast(proxy) }
+            .onChange(of: store.isSending) { scrollToLast(proxy) }
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { _ in scrollToLast(proxy) }
+        }
+    }
 
+    private var inputBar: some View {
+        VStack(spacing: 8) {
             if let errorText = store.errorText {
                 Text(errorText)
                     .font(.footnote)
                     .foregroundStyle(.red)
-                    .padding(.horizontal)
             }
 
             HStack {
@@ -84,20 +158,19 @@ struct ChatView: View {
                 Button("보내기") { store.send(.sendTapped) }
                     .disabled(!store.canSend)
             }
-            .padding()
         }
-        .task(id: scenePhase) {
-            guard scenePhase == .active else { return }
-            await store.send(.sceneBecameActive).finish()
-        }
-        .sheet(item: $store.scope(state: \.destination?.profileEditor, action: \.destination.profileEditor)) { store in
-            ProfileEditorView(store: store)
-        }
-        .sheet(item: $store.scope(state: \.destination?.guardTest, action: \.destination.guardTest)) { store in
-            GuardTestView(store: store)
-        }
-        .sheet(item: $store.scope(state: \.destination?.walkCalendar, action: \.destination.walkCalendar)) { store in
-            WalkCalendarView(store: store)
+        .padding(.horizontal)
+        .padding(.vertical, 12)
+        .background(.regularMaterial, ignoresSafeAreaEdges: .bottom)
+    }
+
+    private func scrollToLast(_ proxy: ScrollViewProxy) {
+        withAnimation {
+            if store.isSending {
+                proxy.scrollTo(TypingBubble.scrollID, anchor: .bottom)
+            } else if let last = store.messages.last {
+                proxy.scrollTo(last.id, anchor: .bottom)
+            }
         }
     }
 
@@ -133,15 +206,15 @@ private struct MessageBubble: View {
                         Text(segment.text)
                             .font(.subheadline)
                             .italic()
-                            .foregroundStyle(.secondary)
-                            .padding(.horizontal, 4 + BubbleShape.tailWidth)
+                            .floorCaption()
+                            .padding(.horizontal, BubbleShape.tailWidth)
                     }
                 }
             }
             if let usage = message.usage {
                 Text(usage)
                     .font(.caption2)
-                    .foregroundStyle(.secondary)
+                    .floorCaption()
             }
         }
         .frame(maxWidth: .infinity, alignment: isUser ? .trailing : .leading)
@@ -160,6 +233,16 @@ private struct MessageBubble: View {
                     .fill(isUser ? Brand.primary : Brand.surface)
             )
             .padding(tailSide, hasTail ? 0 : tailWidth)
+    }
+}
+
+extension View {
+    /// 마루 배경 위에 바로 놓이는 작은 글이 잘 읽히게 해요.
+    fileprivate func floorCaption() -> some View {
+        foregroundStyle(.secondary)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 6)
+            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
     }
 }
 

@@ -1,4 +1,5 @@
 import ComposableArchitecture
+import DesignSystem
 import Domain
 import Foundation
 
@@ -56,6 +57,7 @@ public struct ChatFeature: Sendable {
         case profileEditor(ProfileEditorFeature)
         case guardTest(GuardTestFeature)
         case walkCalendar(WalkCalendarFeature)
+        case intro(IntroFeature)
     }
 
     @ObservableState
@@ -68,6 +70,11 @@ public struct ChatFeature: Sendable {
         var isSending = false
         var errorText: String?
         var situation: ChatSituation?
+        var room: RoomTemplate = .study
+        /// 개발 도구에서 고른 시간대예요. nil이면 지금 시각을 따라요.
+        var timeOverride: TimeOfDay?
+        var placement: PetPlacement?
+        var thought: String?
         @Presents var destination: Destination.State?
 
         public init(persona: PetPersona, catalog: PersonaCatalog, mood: PetMood? = nil) {
@@ -86,6 +93,8 @@ public struct ChatFeature: Sendable {
     public enum Action: BindableAction {
         case binding(BindingAction<State>)
         case sceneBecameActive
+        case sceneEnteredBackground
+        case thoughtExpired
         case moodVisited(PetMood)
         case personaRefreshed(PetPersona)
         case sendTapped
@@ -94,6 +103,10 @@ public struct ChatFeature: Sendable {
         case profileEditTapped
         case guardTestTapped
         case walkCalendarTapped
+        case introReplayTapped
+        case petMoveTapped
+        case poseSelected(PetPose)
+        case thoughtPreviewTapped
         case destination(PresentationAction<Destination.Action>)
         case delegate(Delegate)
 
@@ -108,6 +121,13 @@ public struct ChatFeature: Sendable {
     @Dependency(\.personaRepository) var personaRepository
     @Dependency(\.date.now) var now
     @Dependency(\.uuid) var uuid
+    @Dependency(\.continuousClock) var clock
+    @Dependency(\.withRandomNumberGenerator) var withRandomNumberGenerator
+
+    private enum CancelID { case thought }
+
+    static let thoughtChance = 0.35
+    static let thoughtDuration: Duration = .seconds(5)
 
     public init() {}
 
@@ -119,6 +139,7 @@ public struct ChatFeature: Sendable {
                 return .none
 
             case .sceneBecameActive:
+                if state.placement == nil { movePet(&state) }
                 let hasGrown = state.persona.nextGrowthAt.map { $0 <= now } ?? false
                 return .merge(
                     .run { send in
@@ -137,8 +158,18 @@ public struct ChatFeature: Sendable {
                     } : .none
                 )
 
+            case .sceneEnteredBackground:
+                // 화면이 안 보이는 동안 옮겨야 돌아왔을 때 순간이동하는 모습이 보이지 않아요.
+                movePet(&state)
+                state.thought = nil
+                return .cancel(id: CancelID.thought)
+
             case .moodVisited(let mood):
                 state.mood = mood
+                return thinkSometimes(&state)
+
+            case .thoughtExpired:
+                state.thought = nil
                 return .none
 
             case .personaRefreshed(let persona):
@@ -167,6 +198,30 @@ public struct ChatFeature: Sendable {
                 state.destination = .walkCalendar(WalkCalendarFeature.State())
                 return .none
 
+            case .petMoveTapped:
+                movePet(&state)
+                return .none
+
+            case .poseSelected(let pose):
+                guard pose != .eat else {
+                    state.placement = .eating
+                    return .none
+                }
+                if state.placement?.spot == .foodBowl { movePet(&state) }
+                state.placement?.pose = pose
+                return .none
+
+            case .thoughtPreviewTapped:
+                return think(&state)
+
+            case .introReplayTapped:
+                state.destination = .intro(IntroFeature.State())
+                return .none
+
+            case .destination(.presented(.intro(.delegate(.finished)))):
+                state.destination = nil
+                return .none
+
             case .destination(.presented(.profileEditor(.delegate(.saved(let persona))))):
                 guard persona != state.persona else { return .none }
                 state.persona = persona
@@ -185,6 +240,26 @@ public struct ChatFeature: Sendable {
             }
         }
         .ifLet(\.$destination, action: \.destination)
+    }
+
+    private func movePet(_ state: inout State) {
+        let previous = state.placement?.spot
+        state.placement = withRandomNumberGenerator { PetPlacement.random(avoiding: previous, using: &$0) }
+    }
+
+    private func thinkSometimes(_ state: inout State) -> Effect<Action> {
+        let isThinking = withRandomNumberGenerator { Double.random(in: 0..<1, using: &$0) < Self.thoughtChance }
+        return isThinking ? think(&state) : .none
+    }
+
+    private func think(_ state: inout State) -> Effect<Action> {
+        guard let mood = state.mood else { return .none }
+        state.thought = withRandomNumberGenerator { MoodFeeling(mood: mood).thoughts.randomElement(using: &$0) }
+        return .run { send in
+            try await clock.sleep(for: Self.thoughtDuration)
+            await send(.thoughtExpired)
+        }
+        .cancellable(id: CancelID.thought, cancelInFlight: true)
     }
 
     /// 첫 메시지를 입력하는 동안 방금 대화의 요약이 끝나도록 미리 요청. 실패하면 첫 메시지에서 서버가 다시 요약
@@ -261,6 +336,7 @@ public struct ChatFeature: Sendable {
                 apiContent: reply.content,
                 usage: "입력 \(reply.inputTokens) · 출력 \(reply.outputTokens) 토큰" + (watched ? " · 출력 검사함" : "")
             ))
+            return newMood == nil ? .none : thinkSometimes(&state)
         case .deflected(let segments):
             markBlocked()
             state.messages.append(ChatMessage(

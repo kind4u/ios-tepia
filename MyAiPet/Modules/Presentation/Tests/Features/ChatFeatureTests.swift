@@ -8,6 +8,78 @@ import Testing
 @Suite("대화 화면")
 @MainActor
 struct ChatFeatureTests {
+    @Test("소개를 다시 보고 마치면 대화로 돌아온다")
+    func introReplay_dismissesWhenFinished() async {
+        let store = TestStore(initialState: ChatFeature.State(persona: .default, catalog: .sample)) {
+            ChatFeature()
+        }
+
+        await store.send(.introReplayTapped) {
+            $0.destination = .intro(IntroFeature.State())
+        }
+        await store.send(.destination(.presented(.intro(.skipTapped))))
+        await store.receive(\.destination.presented.intro.delegate.finished) {
+            $0.destination = nil
+        }
+    }
+
+    @Test("앱을 켜면 자리를 잡고, 기분에 맞는 생각을 띄웠다가 지운다")
+    func sceneBecameActive_placesPetAndThinks() async {
+        let clock = TestClock()
+        let store = TestStore(initialState: ChatFeature.State(persona: .default, catalog: .sample)) {
+            ChatFeature()
+        } withDependencies: {
+            $0.continuousClock = clock
+            $0.moodRepository = StubMoodRepository(mood: PetMood(value: 10, absenceDelta: -5))
+            $0.withRandomNumberGenerator = .thinking
+        }
+
+        await store.send(.sceneBecameActive) {
+            $0.placement = PetPlacement(spot: .left, pose: .stand, isFlipped: true)
+        }
+        await store.receive(\.moodVisited) {
+            $0.mood = PetMood(value: 10, absenceDelta: -5)
+            $0.thought = MoodFeeling.bad.thoughts[0]
+        }
+        await clock.advance(by: ChatFeature.thoughtDuration)
+        await store.receive(\.thoughtExpired) {
+            $0.thought = nil
+        }
+    }
+
+    @Test("백그라운드로 가면 다른 자리로 옮기고 생각을 지운다")
+    func sceneEnteredBackground_movesPet() async {
+        var state = ChatFeature.State(persona: .default, catalog: .sample)
+        state.placement = PetPlacement(spot: .left, pose: .lie, isFlipped: false)
+        state.thought = "심심해…"
+        let store = TestStore(initialState: state) {
+            ChatFeature()
+        } withDependencies: {
+            $0.withRandomNumberGenerator = .thinking
+        }
+        store.exhaustivity = .off
+
+        await store.send(.sceneEnteredBackground)
+        #expect(store.state.placement?.spot == .back)
+        #expect(store.state.thought == nil)
+    }
+
+    @Test("먹는 자세를 고르면 그릇 앞으로 가고, 다른 자세를 고르면 쉬는 자리로 돌아온다")
+    func poseSelected_eatingStaysAtBowl() async {
+        var state = ChatFeature.State(persona: .default, catalog: .sample)
+        state.placement = PetPlacement(spot: .right, pose: .stand, isFlipped: false)
+        let store = TestStore(initialState: state) {
+            ChatFeature()
+        } withDependencies: {
+            $0.withRandomNumberGenerator = .thinking
+        }
+
+        await store.send(.poseSelected(.eat)) { $0.placement = .eating }
+        await store.send(.poseSelected(.lie)) {
+            $0.placement = PetPlacement(spot: .left, pose: .lie, isFlipped: true)
+        }
+    }
+
     private let now = Date(timeIntervalSince1970: 1_000_000)
 
     @Test("메시지를 보내 답이 오면, 사용자 메시지와 펫 답을 붙이고 기분과 마지막 대화 시각을 갱신한다")
@@ -141,10 +213,31 @@ struct ChatFeatureTests {
         } withDependencies: {
             $0.uuid = .incrementing
             $0.date.now = now
+            $0.withRandomNumberGenerator = .notThinking
             $0.chatActivityStore = activity
             $0.chatRepository = RecordingChatRepository(onSend: send)
         }
     }
+}
+
+private struct ConstantGenerator: RandomNumberGenerator {
+    let value: UInt64
+
+    func next() -> UInt64 { value }
+}
+
+extension WithRandomNumberGenerator {
+    /// 0이나 최댓값은 상한이 있는 난수를 뽑을 때 끝없이 다시 뽑을 수 있어서 피해요.
+    fileprivate static var thinking: Self { Self(ConstantGenerator(value: 1 << 40)) }
+    fileprivate static var notThinking: Self { Self(ConstantGenerator(value: .max - (1 << 40))) }
+}
+
+private struct StubMoodRepository: MoodRepository {
+    let mood: PetMood
+
+    func visit() async throws -> PetMood { mood }
+
+    func setForTesting(_ value: Int) async throws -> PetMood { mood }
 }
 
 private struct RecordingChatRepository: ChatRepository {

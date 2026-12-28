@@ -2,7 +2,7 @@ import DesignSystem
 import Domain
 import SwiftUI
 
-enum PetPose: String {
+public enum PetPose: String, CaseIterable, Sendable {
     case stand, lie, eat
 }
 
