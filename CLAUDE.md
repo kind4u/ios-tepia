@@ -1,0 +1,58 @@
+# MyAiPet (테피아)
+
+AI 채팅, 걸음 수(운동), 블루투스 만남으로 교감을 쌓는 AI 반려동물 iOS 앱. 지금은 개만 있고, 고양이·햄스터 등은 나중에 추가할 수 있음.
+
+## 명칭 규칙
+
+| 대상 | 이름 | 쓰는 곳 |
+|---|---|---|
+| 앱 / 세계 | 테피아 (Tepia, AIPET을 거꾸로) | 앱 이름, 스토어, 세계관 |
+| 생명체 범주 | 테피 (Tepi) | 처음 소개는 "AI 반려동물 테피", 이름 짓기 전 호칭 |
+| 개체 | 사용자가 지은 이름 | 입양 후 앱 안의 대부분의 문구 |
+| 종 | 강아지 등 | 성장 단계(아기/청년/어른 강아지), 나이 설명처럼 종이 중요한 곳만 |
+
+- 화면 문구에 "아이", "펫"을 쓰지 않음. 입양 장소 이름은 가정집 · 테피 보호센터 · 테피샵 · 전문 켄넬.
+- **페르소나(persona)는 내부 용어**. 펫의 성격·말투 설정을 뜻하며 사용자에게 절대 보이면 안 됨. 코드의 `PetPersona`, `persona` 함수 등은 그대로 둠.
+- 잘 안 나오는 견종은 **희귀**(코드 `rare`, `isRare`, `rareChance`). 등장 확률만 다르고 키울 때 차이는 없음. "특별"이라고 부르지 않음.
+
+## 환경 설정
+
+```bash
+mise install      # Tuist 4.220.0 (더 낮은 버전은 supabase-swift 의존성에서 순환 의존성 오류)
+tuist install
+tuist generate    # *.xcodeproj, *.xcworkspace는 git에 없음
+```
+
+- iPhone 전용, iOS 27.2 이상. 서명 팀 `227P6C5P6V`, 자동 서명.
+- Supabase 프로젝트 `vsxrqjbbbbbxqicatmmj`(운영). 서버 작업 전 `supabase login`, `supabase link --project-ref vsxrqjbbbbbxqicatmmj`.
+
+## 아키텍처
+
+회사 프로젝트 `careerbud-ios`와 같은 Clean Architecture + TCA 구조. 구조가 애매하면 그쪽을 먼저 참고.
+
+- 모듈: `MyAiPet/Modules/{Core,Domain,Data,DesignSystem,Presentation,App}`, 각각 `Project.swift`의 static framework. 패키지는 Tuist externals(`Tuist/Package.swift`).
+- Domain: 엔티티, repository 프로토콜, InMemory/Unimplemented 대역.
+- Data: `Remote*Repository`와 DTO. 응답 파싱은 `Data/Sources/DTOs/<도메인>/`에서 `JSONValue`를 static `toDomain`으로 매핑(Decodable 구조체 아님).
+- Presentation: `@Reducer` feature와 `DependencyKey`(`liveValue`는 `fatalError`). Presentation은 Data에 의존하지 않고, 뷰에서 네트워크를 부르지 않음.
+- App: `prepareDependencies`에서 `AppDependencies`로 연결. 디버그 전용 동작은 `#if DEBUG`로 App 레이어 데코레이터를 끼우고, reducer 안에 `#if DEBUG`를 넣지 않음.
+
+## 서버 (Supabase)
+
+- 마이그레이션은 이미 적용된 파일을 고치지 않고 새 파일을 추가. `supabase db push --linked`.
+- `supabase/functions/_shared/`를 바꾸면 그 파일을 import하는 함수를 모두 다시 배포. 예: `catalog.ts`는 `prompts.ts`를 거쳐 `persona`, `chat`, `adoption`, `summarize`, `guard-test`가 씀.
+- API 키 이름을 바꾸면 앱 빌드와 함께 반영해야 함.
+
+## 설계 결정
+
+- **기분(mood)**: 서버가 원본, 앱은 낙관적 사본. 대화할 때마다 서버가 랜덤으로 올림. 상한은 아직 정하지 않음(만들지 말고 자리만 남김).
+- **걸음 수**: HealthKit이 아닌 CoreMotion(`CMPedometer`). 원본 값은 기기에만 두고, 서버나 Claude에는 단순화한 등급만 보냄. 기기에서는 최근 7일만 읽히므로 오래된 날은 로컬 캐시에서 보여 줌.
+- **대화 기억**: 서버에서 지난 대화를 요약해 프롬프트에 넣음. 요약에 성공하면 원본 대화는 지움. 성격·이름을 바꿔도 기억은 유지.
+- **입양**: 장소 선택 → 서버가 뽑은 후보(견종·성격·나이 고정, 다시 뽑기 없음) 중 선택 → 이름 등. 후보 수 테피샵 7 / 보호센터 5 / 가정집 3 / 켄넬 2. 보호센터만 파양 불가.
+- **나이**: 입양 시점부터 48시간마다 3개월씩 자람(게임 시간). 12년(144개월)에 환생 대상. 같은 테피로 0개월부터 다시 키우면 기억 유지, 새로 입양하면 기억 삭제. 죽음은 없음.
+
+## 작업 규칙
+
+- 커밋 메시지는 한국어 한 줄 요약. Co-Authored-By 등 Claude 표시를 넣지 않음(PR 본문도 마찬가지).
+- 코드에 설명용 주석을 달지 않음. 코드로 드러나지 않는 이유만 남기고, 설명은 대화로.
+- 사용자는 실제 iPhone으로 테스트함. 실행·디버깅 안내는 기기 기준으로.
+- Xcode가 열려 있을 때 명령줄 빌드는 `-derivedDataPath`로 별도 폴더를 써서 Xcode 빌드와 충돌하지 않게 함.
