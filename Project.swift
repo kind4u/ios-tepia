@@ -16,11 +16,11 @@ func framework(
         name: name,
         destinations: destinations,
         product: .staticFramework,
-        bundleId: "dev.parksihyoung.MyAiPet.\(name.lowercased())",
+        bundleId: "com.rehisus.tepia.\(name.lowercased())",
         deploymentTargets: deploymentTargets,
         infoPlist: .default,
-        buildableFolders: [.folder("MyAiPet/Modules/\(name)/Sources")]
-            + (hasResources ? [.folder("MyAiPet/Modules/\(name)/Resources")] : []),
+        buildableFolders: [.folder("Tepia/Modules/\(name)/Sources")]
+            + (hasResources ? [.folder("Tepia/Modules/\(name)/Resources")] : []),
         dependencies: dependencies,
         settings: frameworkSettings
     )
@@ -31,17 +31,17 @@ func tests(for name: String, dependencies: [TargetDependency] = []) -> Target {
         name: "\(name)Tests",
         destinations: destinations,
         product: .unitTests,
-        bundleId: "dev.parksihyoung.MyAiPet.\(name.lowercased()).tests",
+        bundleId: "com.rehisus.tepia.\(name.lowercased()).tests",
         deploymentTargets: deploymentTargets,
         infoPlist: .default,
-        buildableFolders: [.folder("MyAiPet/Modules/\(name)/Tests")],
+        buildableFolders: [.folder("Tepia/Modules/\(name)/Tests")],
         dependencies: [.target(name: name)] + dependencies,
         settings: frameworkSettings
     )
 }
 
 let project = Project(
-    name: "MyAiPet",
+    name: "Tepia",
     settings: .settings(
         base: [
             "DEVELOPMENT_TEAM": "227P6C5P6V",
@@ -87,19 +87,20 @@ let project = Project(
 
         // MARK: - App
         .target(
-            name: "MyAiPet",
+            name: "Tepia",
             destinations: destinations,
             product: .app,
-            bundleId: "dev.parksihyoung.MyAiPet",
+            bundleId: "com.rehisus.tepia",
             deploymentTargets: deploymentTargets,
             // 나머지 키는 GENERATE_INFOPLIST_FILE 이 채워요. 배열 값은 INFOPLIST_KEY_ 로 넣을 수 없어서 여기에 둬요.
             infoPlist: .dictionary([
-                "BGTaskSchedulerPermittedIdentifiers": ["dev.parksihyoung.MyAiPet.stepSync"],
+                "BGTaskSchedulerPermittedIdentifiers": ["com.rehisus.tepia.stepSync"],
+                "CFBundleDisplayName": "테피아",
                 "UIBackgroundModes": ["fetch"],
             ]),
             buildableFolders: [
-                "MyAiPet/Modules/App/Sources",
-                "MyAiPet/Modules/App/Resources",
+                "Tepia/Modules/App/Sources",
+                "Tepia/Modules/App/Resources",
             ],
             dependencies: [
                 .target(name: "Core"),

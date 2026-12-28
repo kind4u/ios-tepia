@@ -3,7 +3,7 @@ import Presentation
 import SwiftUI
 
 @main
-struct MyAiPetApp: App {
+struct TepiaApp: App {
     @Environment(\.scenePhase) private var scenePhase
 
     init() {

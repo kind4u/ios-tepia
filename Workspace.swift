@@ -1,7 +1,7 @@
 import ProjectDescription
 
 let workspace = Workspace(
-    name: "MyAiPet",
+    name: "Tepia",
     projects: ["."],
     generationOptions: .options(lastXcodeUpgradeCheck: "27.2.0")
 )

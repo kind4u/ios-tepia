@@ -1,4 +1,4 @@
-# MyAiPet (테피아)
+# Tepia (테피아)
 
 AI 채팅, 걸음 수(운동), 블루투스 만남으로 교감을 쌓는 AI 반려동물 iOS 앱. 지금은 개만 있고, 고양이·햄스터 등은 나중에 추가할 수 있음.
 
@@ -30,7 +30,7 @@ tuist generate    # *.xcodeproj, *.xcworkspace는 git에 없음
 
 회사 프로젝트 `careerbud-ios`와 같은 Clean Architecture + TCA 구조. 구조가 애매하면 그쪽을 먼저 참고.
 
-- 모듈: `MyAiPet/Modules/{Core,Domain,Data,DesignSystem,Presentation,App}`, 각각 `Project.swift`의 static framework. 패키지는 Tuist externals(`Tuist/Package.swift`).
+- 모듈: `Tepia/Modules/{Core,Domain,Data,DesignSystem,Presentation,App}`, 각각 `Project.swift`의 static framework. 패키지는 Tuist externals(`Tuist/Package.swift`).
 - Domain: 엔티티, repository 프로토콜, InMemory/Unimplemented 대역.
 - Data: `Remote*Repository`와 DTO. 응답 파싱은 `Data/Sources/DTOs/<도메인>/`에서 `JSONValue`를 static `toDomain`으로 매핑(Decodable 구조체 아님).
 - Presentation: `@Reducer` feature와 `DependencyKey`(`liveValue`는 `fatalError`). Presentation은 Data에 의존하지 않고, 뷰에서 네트워크를 부르지 않음.

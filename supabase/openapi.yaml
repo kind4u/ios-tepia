@@ -1,9 +1,9 @@
 openapi: 3.1.0
 info:
-  title: MyAiPet API
+  title: Tepia API
   version: 0.1.0
   description: |
-    Supabase Edge Functions로 만든 MyAiPet 서버 API.
+    Supabase Edge Functions로 만든 Tepia 서버 API.
     모든 요청에 publishable key(`apikey` 헤더)와 로그인 토큰(`Authorization: Bearer`)이 필요합니다.
 
 servers:
