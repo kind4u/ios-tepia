@@ -1,0 +1,12 @@
+{
+  "images" : [
+    {
+      "filename" : "garden_evening.png",
+      "idiom" : "universal"
+    }
+  ],
+  "info" : {
+    "author" : "xcode",
+    "version" : 1
+  }
+}
