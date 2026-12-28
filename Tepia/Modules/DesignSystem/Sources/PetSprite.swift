@@ -115,8 +115,19 @@ public enum TimeOfDay: String, CaseIterable, Sendable {
     }
 }
 
+public enum BowlLevel: String, CaseIterable, Sendable {
+    case full, half, empty
+}
+
 public enum SceneSprite {
-    public static let foodBowl = Image("Scene/foodBowl", bundle: .module)
+    public static func foodBowl(_ level: BowlLevel) -> Image {
+        switch level {
+        case .full: Image("Scene/foodBowl", bundle: .module)
+        case .half: Image("Scene/foodBowlHalf", bundle: .module)
+        case .empty: Image("Scene/foodBowlEmpty", bundle: .module)
+        }
+    }
+
     public static let greeting = Image("Scene/greeting", bundle: .module)
     public static let walk = Image("Scene/walk", bundle: .module)
     public static let logo = Image("Scene/logo", bundle: .module)

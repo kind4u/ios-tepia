@@ -10,6 +10,7 @@ struct PetRoom: View {
     let stage: LifeStage
     var room: RoomTemplate = .study
     var time: TimeOfDay = .day
+    var bowl: BowlLevel = .full
     /// 자리가 정해지기 전에는 nil이고, 방만 보여요.
     var placement: PetPlacement?
     var thought: String?
@@ -17,7 +18,7 @@ struct PetRoom: View {
     var body: some View {
         GeometryReader { proxy in
             let layout = PetRoomLayout(size: proxy.size)
-            let bowl = layout.bowlFrame
+            let bowlFrame = layout.bowlFrame
 
             ZStack {
                 background(room.image, size: proxy.size)
@@ -25,11 +26,11 @@ struct PetRoom: View {
                     background(window, size: proxy.size)
                 }
 
-                SceneSprite.foodBowl
+                SceneSprite.foodBowl(bowl)
                     .resizable()
                     .interpolation(.none)
-                    .frame(width: bowl.width, height: bowl.height)
-                    .position(x: bowl.midX, y: bowl.midY)
+                    .frame(width: bowlFrame.width, height: bowlFrame.height)
+                    .position(x: bowlFrame.midX, y: bowlFrame.midY)
 
                 if let placement {
                     let sprite = spriteName(placement)
@@ -93,15 +94,15 @@ struct PetRoom: View {
 #Preview("서기") {
     PetRoom(
         breedCode: "goldenRetriever", stage: .puppy,
-        placement: PetPlacement(spot: .center, pose: .stand, isFlipped: false), thought: "기분 좋다!"
+        placement: PetPlacement(spot: .center, pose: .stand, isFlipped: false), thought: "❤️"
     )
     .ignoresSafeArea()
 }
 
 #Preview("엎드리기") {
     PetRoom(
-        breedCode: "goldenRetriever", stage: .adult, room: .cozy,
-        placement: PetPlacement(spot: .right, pose: .lie, isFlipped: true), thought: "심심해…"
+        breedCode: "goldenRetriever", stage: .adult, room: .cozy, bowl: .empty,
+        placement: PetPlacement(spot: .right, pose: .lie, isFlipped: true), thought: "🍖"
     )
     .ignoresSafeArea()
 }

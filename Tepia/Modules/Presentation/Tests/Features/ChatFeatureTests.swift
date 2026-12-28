@@ -1,5 +1,6 @@
 import ComposableArchitecture
 import Core
+import DesignSystem
 import Domain
 import Foundation
 import Testing
@@ -47,11 +48,22 @@ struct ChatFeatureTests {
         }
     }
 
+    @Test("밥그릇이 비면 배고픈 생각이 후보에 들어가고, 밥이 있으면 빠진다")
+    func thoughtCandidates_includeHungerOnlyWhenBowlIsEmpty() {
+        let mood = PetMood(value: 80, absenceDelta: 0)
+        let hungry = Set(PetThought.hungry)
+
+        #expect(hungry.isSubset(of: PetThought.candidates(mood: mood, bowl: .empty)))
+        for bowl in [BowlLevel.half, .full] {
+            #expect(hungry.isDisjoint(with: PetThought.candidates(mood: mood, bowl: bowl)))
+        }
+    }
+
     @Test("백그라운드로 가면 다른 자리로 옮기고 생각을 지운다")
     func sceneEnteredBackground_movesPet() async {
         var state = ChatFeature.State(persona: .default, catalog: .sample)
         state.placement = PetPlacement(spot: .left, pose: .lie, isFlipped: false)
-        state.thought = "심심해…"
+        state.thought = "🥱"
         let store = TestStore(initialState: state) {
             ChatFeature()
         } withDependencies: {

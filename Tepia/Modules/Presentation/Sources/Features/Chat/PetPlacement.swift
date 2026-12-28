@@ -1,3 +1,4 @@
+import DesignSystem
 import Domain
 import Foundation
 
@@ -42,9 +43,19 @@ enum MoodFeeling: Equatable {
 
     var thoughts: [String] {
         switch self {
-        case .bad: ["속상해…", "기운이 없어…", "나 좀 봐 줘…"]
-        case .soso: ["심심해…", "뭐 하고 놀지?", "놀아 줬으면…"]
-        case .good: ["기분 좋다!", "행복해!", "오늘 최고야!"]
+        case .bad: ["😢", "💔", "😞"]
+        case .soso: ["🥱", "😐", "💭"]
+        case .good: ["😊", "❤️", "🎵"]
         }
+    }
+}
+
+enum PetThought {
+    static let hungry = ["🍖", "🥣", "🤤"]
+    static let everyday = ["🎾", "💤", "🐾"]
+
+    static func candidates(mood: PetMood, bowl: BowlLevel) -> [String] {
+        let feelings = MoodFeeling(mood: mood).thoughts
+        return bowl == .empty ? hungry + feelings : feelings + everyday
     }
 }

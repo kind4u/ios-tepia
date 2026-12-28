@@ -73,6 +73,7 @@ public struct ChatFeature: Sendable {
         var room: RoomTemplate = .study
         /// 개발 도구에서 고른 시간대예요. nil이면 지금 시각을 따라요.
         var timeOverride: TimeOfDay?
+        var bowl: BowlLevel = .full
         var placement: PetPlacement?
         var thought: String?
         @Presents var destination: Destination.State?
@@ -126,7 +127,7 @@ public struct ChatFeature: Sendable {
 
     private enum CancelID { case thought }
 
-    static let thoughtChance = 0.35
+    static let thoughtChance = 0.8
     static let thoughtDuration: Duration = .seconds(5)
 
     public init() {}
@@ -254,7 +255,8 @@ public struct ChatFeature: Sendable {
 
     private func think(_ state: inout State) -> Effect<Action> {
         guard let mood = state.mood else { return .none }
-        state.thought = withRandomNumberGenerator { MoodFeeling(mood: mood).thoughts.randomElement(using: &$0) }
+        let candidates = PetThought.candidates(mood: mood, bowl: state.bowl)
+        state.thought = withRandomNumberGenerator { candidates.randomElement(using: &$0) }
         return .run { send in
             try await clock.sleep(for: Self.thoughtDuration)
             await send(.thoughtExpired)

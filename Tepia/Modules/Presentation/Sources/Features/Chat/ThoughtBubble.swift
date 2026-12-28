@@ -10,10 +10,9 @@ struct ThoughtBubble: View {
     var body: some View {
         VStack(alignment: tail, spacing: 2) {
             Text(text)
-                .font(.footnote.weight(.semibold))
-                .foregroundStyle(Self.ink)
+                .font(.title2)
                 .padding(.horizontal, 12)
-                .padding(.vertical, 7)
+                .padding(.vertical, 6)
                 .background { bubble(Capsule()) }
             bubble(Circle())
                 .frame(width: 9, height: 9)
@@ -33,7 +32,7 @@ struct ThoughtBubble: View {
 }
 
 #Preview {
-    ThoughtBubble(text: "기분 좋다!", tail: .leading)
+    ThoughtBubble(text: "❤️", tail: .leading)
         .padding()
         .background(.brown)
 }

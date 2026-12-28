@@ -18,8 +18,11 @@ struct ChatView: View {
         VStack(spacing: 0) {
             header
                 .frame(height: chatTop, alignment: .top)
-            conversation
-            inputBar
+            VStack(spacing: 0) {
+                conversation
+                inputBar
+            }
+            .background(.black.opacity(0.4), ignoresSafeAreaEdges: [.horizontal, .bottom])
         }
         .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.top } action: { topInset = $0 }
         .background {
@@ -29,6 +32,7 @@ struct ChatView: View {
                     stage: store.persona.stage,
                     room: store.room,
                     time: store.timeOverride ?? TimeOfDay(date: context.date),
+                    bowl: store.bowl,
                     placement: store.placement,
                     thought: store.thought
                 )
@@ -91,6 +95,9 @@ struct ChatView: View {
                         Text("지금 시각").tag(TimeOfDay?.none)
                         ForEach(TimeOfDay.allCases, id: \.self) { Text($0.rawValue).tag(TimeOfDay?.some($0)) }
                     }
+                    Picker("밥그릇", selection: $store.bowl) {
+                        ForEach(BowlLevel.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                    }
                     Picker("자세", selection: Binding(
                         get: { store.placement?.pose ?? .stand },
                         set: { store.send(.poseSelected($0)) }
@@ -150,18 +157,38 @@ struct ChatView: View {
                     .foregroundStyle(.red)
             }
 
-            HStack {
-                TextField("\(store.persona.safeName)에게 말 걸기", text: $store.input)
-                    .textFieldStyle(.roundedBorder)
+            HStack(alignment: .bottom, spacing: 8) {
+                TextField("\(store.persona.safeName)에게 말 걸기", text: $store.input, axis: .vertical)
+                    .lineLimit(1...2)
+                    .textFieldStyle(.plain)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 9)
+                    .frame(minHeight: 40)
+                    .background(Brand.surface, in: RoundedRectangle(cornerRadius: 20))
                     .focused($isInputFocused)
-                    .onSubmit { store.send(.sendTapped) }
-                Button("보내기") { store.send(.sendTapped) }
-                    .disabled(!store.canSend)
+                    .submitLabel(.send)
+                    .onChange(of: store.input) { old, new in
+                        // 여러 줄 입력창은 onSubmit이 불리지 않아서, 엔터로 줄이 바뀌면 되돌리고 보내요.
+                        guard new == old + "\n" else { return }
+                        store.send(.binding(.set(\.input, old)))
+                        store.send(.sendTapped)
+                    }
+                Button { store.send(.sendTapped) } label: {
+                    Image(systemName: "paperplane.fill")
+                        .foregroundStyle(Brand.onPrimary)
+                        .frame(width: 40, height: 40)
+                        .background(Brand.primary, in: Circle())
+                        .opacity(store.canSend ? 1 : 0.4)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("보내기")
+                .disabled(!store.canSend)
             }
         }
-        .padding(.horizontal)
-        .padding(.vertical, 12)
-        .background(.regularMaterial, ignoresSafeAreaEdges: .bottom)
+        .padding(10)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16))
+        .padding(.horizontal, 12)
+        .padding(.bottom, 8)
     }
 
     private func scrollToLast(_ proxy: ScrollViewProxy) {
