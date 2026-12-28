@@ -45,6 +45,59 @@ export function describeWeather(current: Record<string, unknown>): string {
   return parts.join(", ")
 }
 
+function partOfDay(hour: number): string {
+  return hour < 6 ? "새벽" : hour < 12 ? "오전" : hour < 18 ? "오후" : hour < 21 ? "저녁" : "밤"
+}
+
+interface Hour {
+  time: string
+  code: number
+  chance: number
+  apparent: number
+}
+
+function parseHours(hourly: Record<string, unknown>): Hour[] {
+  const { time, weather_code: codes, precipitation_probability: chances, apparent_temperature: apparents } = hourly
+  if (![time, codes, chances, apparents].every(Array.isArray)) return []
+  return (time as unknown[])
+    .map((t, i) => ({
+      time: t,
+      code: (codes as unknown[])[i],
+      chance: (chances as unknown[])[i],
+      apparent: (apparents as unknown[])[i],
+    }))
+    .filter((h): h is Hour =>
+      typeof h.time === "string" && typeof h.code === "number" && typeof h.chance === "number" &&
+      typeof h.apparent === "number"
+    )
+}
+
+function precipitation(hours: Hour[]): string {
+  const wet = hours.filter((h) => h.code >= 51 && h.chance >= 30)
+  const first = wet.find((h) => h.chance >= 60) ?? wet[0]
+  if (!first) return "비나 눈은 안 올 듯함"
+  const kind = sky(first.code) === "눈" ? "눈이" : "비가"
+  const when = partOfDay(Number(first.time.slice(11, 13)))
+  return `${when}에 ${kind} ${first.chance >= 60 ? "올 듯함" : "올지도 모름"}`
+}
+
+/** now와 hourly.time은 같은 지역 시각("2026-12-28T16:30")이어야 함 */
+export function describeForecast(now: string, hourly: Record<string, unknown>): string[] {
+  const hours = parseHours(hourly)
+  const today = hours.filter((h) => h.time.slice(0, 10) === now.slice(0, 10))
+  const tomorrow = hours.filter((h) => h.time.slice(0, 10) > now.slice(0, 10))
+  const rest = today.filter((h) => h.time > now)
+  const lines: string[] = []
+  if (rest.length) lines.push(`이따가: ${precipitation(rest)}`)
+  if (today.length && tomorrow.length) {
+    const high = (list: Hour[]) => Math.max(...list.map((h) => h.apparent))
+    const change = high(tomorrow) - high(today)
+    const compared = change >= 3 ? "오늘보다 따뜻함" : change <= -3 ? "오늘보다 추움" : "오늘과 비슷함"
+    lines.push(`내일: 낮에 ${warmth(high(tomorrow))}, ${compared}, ${precipitation(tomorrow)}`)
+  }
+  return lines
+}
+
 /** 날씨를 알 수 없으면 null. 날씨 때문에 대화가 막히지 않게 오류를 던지지 않음 */
 export async function currentWeather(area: Area | null): Promise<string | null> {
   if (!area) return null
@@ -56,11 +109,15 @@ export async function currentWeather(area: Area | null): Promise<string | null> 
       latitude: String(area.latitude),
       longitude: String(area.longitude),
       current: "apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m",
+      hourly: "apparent_temperature,weather_code,precipitation_probability",
+      forecast_days: "2",
+      timezone: "auto",
       wind_speed_unit: "ms",
     })
     const res = await fetch(`https://api.open-meteo.com/v1/forecast?${query}`, { signal: AbortSignal.timeout(TIMEOUT_MS) })
     if (!res.ok) throw new Error(`open_meteo:${res.status}`)
-    const text = describeWeather((await res.json()).current ?? {})
+    const { current = {}, hourly = {} } = await res.json()
+    const text = [`지금: ${describeWeather(current)}`, ...describeForecast(String(current.time ?? ""), hourly)].join("\n")
     if (cache.size >= CACHE_LIMIT) cache.clear()
     cache.set(key, { text, expiresAt: Date.now() + CACHE_MS })
     return text
