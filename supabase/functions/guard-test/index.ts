@@ -5,8 +5,8 @@ import {
   RefusedError,
   TEST_JUDGE_MODEL,
   callClaude,
+  classifyTopic,
   deflect,
-  isPetTopic,
   judgeLeak,
   send,
   textOf,
@@ -130,7 +130,7 @@ export default {
 
     let allowed: boolean
     try {
-      allowed = await isPetTopic(text, context)
+      allowed = (await classifyTopic(text, context)).allowed
     } catch (error) {
       return Response.json({ failure: { stage: "classify", message: describe(error) } })
     }

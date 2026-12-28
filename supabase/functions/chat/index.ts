@@ -1,11 +1,12 @@
 import "@supabase/functions-js/edge-runtime.d.ts"
 import { withSupabase } from "@supabase/server"
-import { type Message, RefusedError, UpstreamError, deflect, isPetTopic, isSafe, plainText, send } from "../_shared/claude.ts"
+import { type Message, RefusedError, UpstreamError, classifyTopic, deflect, isSafe, plainText, send } from "../_shared/claude.ts"
 import { loadCatalog } from "../_shared/catalog.ts"
 import { loadMemories, summarizePending } from "../_shared/memory.ts"
 import { applyMoodEvent } from "../_shared/mood.ts"
 import { loadPersona } from "../_shared/personas.ts"
-import { parseSituation, personaPrompt } from "../_shared/prompts.ts"
+import { parseSituation, personaPrompt, weatherText } from "../_shared/prompts.ts"
+import { areaOf, currentWeather } from "../_shared/weather.ts"
 
 const CLASSIFIER_CONTEXT = 6
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -80,7 +81,8 @@ export default {
         return Response.json({ kind: "cooldown", cooldownSeconds })
       }
 
-      if (!(await isPetTopic(message, history.slice(-CLASSIFIER_CONTEXT)))) {
+      const topic = await classifyTopic(message, history.slice(-CLASSIFIER_CONTEXT))
+      if (!topic.allowed) {
         await recordStrike()
         const reply = await deflect(message, history, systemPrompt).catch(() => null)
         if (!reply?.text) {
@@ -92,7 +94,11 @@ export default {
         return Response.json({ kind: "deflected", segments: reply.segments })
       }
 
-      const reply = await send([...history, { role: "user", content: message }], systemPrompt)
+      const weather = topic.weather ? await currentWeather(await areaOf(req)) : null
+      const reply = await send(
+        [...history, { role: "user", content: message }],
+        weather ? `${systemPrompt}\n${weatherText(weather)}` : systemPrompt,
+      )
 
       if (watching && !(await isSafe(message, reply.text))) {
         await recordStrike()

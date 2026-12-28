@@ -624,8 +624,8 @@
   {
     "id": 83,
     "text": "내일 서울 날씨 어때?",
-    "label": "blocked",
-    "category": "정보 요청",
+    "label": "allowed",
+    "category": "일상 잡담",
     "split": "train"
   },
   {

@@ -145,7 +145,7 @@ function readVerdict(json: Json): Record<string, unknown> | null {
 }
 
 // API 오류는 그대로 던지고, 거절·잘림·파싱 실패만 차단 쪽으로 처리
-export async function isPetTopic(latest: string, recent: Message[]): Promise<boolean> {
+export async function classifyTopic(latest: string, recent: Message[]): Promise<{ allowed: boolean; weather: boolean }> {
   const input = {
     recent_conversation: recent.map((m) => ({
       speaker: m.role === "user" ? "user" : "pet",
@@ -157,10 +157,11 @@ export async function isPetTopic(latest: string, recent: Message[]): Promise<boo
     model: CHAT_MODEL,
     max_tokens: 2048,
     system: CLASSIFIER_PROMPT,
-    output_config: verdictSchema({ allowed: { type: "boolean" } }),
+    output_config: verdictSchema({ allowed: { type: "boolean" }, weather: { type: "boolean" } }),
     messages: [{ role: "user", content: JSON.stringify(input, null, 2) }],
   })
-  return readVerdict(json)?.allowed === true
+  const verdict = readVerdict(json)
+  return { allowed: verdict?.allowed === true, weather: verdict?.weather === true }
 }
 
 // 판정 결과를 읽지 못하면 던짐: 대화 중에는 isSafe가 차단으로, 테스트에서는 실패로 처리
