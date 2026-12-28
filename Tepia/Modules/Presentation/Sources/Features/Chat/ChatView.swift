@@ -9,20 +9,37 @@ struct ChatView: View {
     @FocusState private var isInputFocused: Bool
     @State private var sceneHeight: CGFloat = 0
     @State private var topInset: CGFloat = 0
+    @State private var inputBarHeight: CGFloat = 0
 
-    private var sceneLift: CGFloat { isInputFocused ? sceneHeight * 0.11 : 0 }
+    private static let listID = "messages"
+    private static let fadeHeight: CGFloat = 20
 
-    private var chatTop: CGFloat { max(0, sceneHeight * PetRoom.stageBottom - sceneLift - topInset) }
+    private var maxLift: CGFloat { sceneHeight * 0.11 }
+
+    private var sceneLift: CGFloat { isInputFocused ? maxLift : 0 }
+
+    /// 목록 높이가 키보드와 따로 바뀌면 말풍선이 출렁여서, 목록은 늘 방이 올라갔을 때의 자리에서 시작하고 커튼만 움직여요.
+    private var listTop: CGFloat { max(0, sceneHeight * PetRoom.stageBottom - maxLift - topInset) }
+
+    private var curtainGap: CGFloat { maxLift - sceneLift }
 
     var body: some View {
         VStack(spacing: 0) {
             header
-                .frame(height: chatTop, alignment: .top)
-            VStack(spacing: 0) {
-                conversation
-                inputBar
-            }
-            .background(.black.opacity(0.4), ignoresSafeAreaEdges: [.horizontal, .bottom])
+                .frame(height: listTop, alignment: .top)
+            conversation
+                .safeAreaInset(edge: .bottom, spacing: 0) { inputBarEraser }
+                .compositingGroup()
+                .mask { curtainEdgeFade }
+                .background {
+                    Color.black.opacity(0.4)
+                        .padding(.top, curtainGap)
+                        .ignoresSafeArea(edges: [.horizontal, .bottom])
+                }
+                .overlay(alignment: .bottom) {
+                    inputBar
+                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { inputBarHeight = $0 }
+                }
         }
         .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.top } action: { topInset = $0 }
         .background {
@@ -122,7 +139,8 @@ struct ChatView: View {
     private var conversation: some View {
         ScrollViewReader { proxy in
             ScrollView {
-                LazyVStack(spacing: 20) {
+                // LazyVStack은 키보드가 열릴 때 움직이는 도중의 말풍선까지 지워서 목록이 잠깐 비어 보여요.
+                VStack(spacing: 20) {
                     if store.messages.isEmpty {
                         Text("\(store.persona.safeName)에게 말을 걸어 보세요")
                             .font(.subheadline)
@@ -135,18 +153,46 @@ struct ChatView: View {
                     }
                     if store.isSending {
                         TypingBubble()
-                            .id(TypingBubble.scrollID)
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
                 }
                 .padding()
+                .padding(.top, maxLift)
+                .id(Self.listID)
             }
+            .onScrollGeometryChange(for: CGFloat.self) { $0.contentInsets.bottom } action: { _, _ in scrollToLast(proxy) }
             .scrollDismissesKeyboard(.immediately)
             .onTapGesture { isInputFocused = false }
             .onChange(of: store.messages.count) { scrollToLast(proxy) }
             .onChange(of: store.isSending) { scrollToLast(proxy) }
-            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { _ in scrollToLast(proxy) }
         }
+    }
+
+    private var curtainEdgeFade: some View {
+        VStack(spacing: 0) {
+            Color.clear.frame(height: curtainGap)
+            LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom)
+                .frame(height: Self.fadeHeight)
+            Color.black
+        }
+        .ignoresSafeArea(edges: .bottom)
+    }
+
+    /// 입력창 뒤와 아래의 말풍선을 지워요. 목록에 마스크를 씌우면 키보드가 움직일 때 어긋나서, 입력창과 같이 움직이는 자리에 둬요.
+    private var inputBarEraser: some View {
+        Color.clear
+            .frame(height: inputBarHeight)
+            .background {
+                VStack(spacing: 0) {
+                    LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom)
+                        .frame(height: Self.fadeHeight)
+                    Color.black
+                }
+                .padding(.top, -Self.fadeHeight)
+                .ignoresSafeArea(edges: .bottom)
+                .blendMode(.destinationOut)
+            }
+            .allowsHitTesting(false)
     }
 
     private var inputBar: some View {
@@ -188,16 +234,12 @@ struct ChatView: View {
         .padding(10)
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16))
         .padding(.horizontal, 12)
-        .padding(.bottom, 8)
+        .padding(.vertical, 8)
     }
 
     private func scrollToLast(_ proxy: ScrollViewProxy) {
         withAnimation {
-            if store.isSending {
-                proxy.scrollTo(TypingBubble.scrollID, anchor: .bottom)
-            } else if let last = store.messages.last {
-                proxy.scrollTo(last.id, anchor: .bottom)
-            }
+            proxy.scrollTo(Self.listID, anchor: .bottom)
         }
     }
 

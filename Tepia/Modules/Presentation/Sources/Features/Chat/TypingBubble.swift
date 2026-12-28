@@ -3,8 +3,6 @@ import SwiftUI
 
 /// 답을 기다리는 동안 점 세 개가 차례로 튀어 올라요.
 struct TypingBubble: View {
-    static let scrollID = "typingBubble"
-
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private static let dotSize: CGFloat = 8
