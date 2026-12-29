@@ -4,7 +4,7 @@ import type { Persona, Profile } from "./prompts.ts"
 // deno-lint-ignore no-explicit-any
 type Db = any
 
-const COLUMNS = "name, temperament, breed, address, favorites, fears, adoption_source, adopted_at, adoption_age_months"
+const COLUMNS = "name, temperament, breed, address, favorites, fears, adoption_source, adopted_at, adoption_age_months, met_at"
 
 export interface Candidate {
   slot: number
@@ -36,6 +36,7 @@ export async function loadPersona(db: Db, userId: string, now = new Date()): Pro
     temperament: data.temperament,
     breed: data.breed,
     adoptionSource: data.adoption_source,
+    metAt: data.met_at,
   }
 }
 

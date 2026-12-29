@@ -46,6 +46,8 @@ export interface Reply {
   text: string
   segments: Segment[]
   content: unknown
+  /** 이번 답에서 들려준 옛이야기 번호 */
+  toldStories: number[]
   inputTokens: number
   cachedInputTokens: number
   outputTokens: number
@@ -66,8 +68,9 @@ const REPLY_SCHEMA = {
         additionalProperties: false,
       },
     },
+    told_stories: { type: "array", items: { type: "integer" } },
   },
-  required: ["segments"],
+  required: ["segments", "told_stories"],
   additionalProperties: false,
 }
 
@@ -82,6 +85,11 @@ function parseSegments(raw: string): Segment[] | null {
   } catch {
     return null
   }
+}
+
+function parseToldStories(raw: string): number[] {
+  const told = JSON.parse(raw)?.told_stories
+  return Array.isArray(told) ? told.filter((n): n is number => Number.isInteger(n)) : []
 }
 
 // 검사기와 테스트 화면이 읽는 평문: 나레이션은 괄호로 감쌈
@@ -106,7 +114,7 @@ function totalInputTokens(usage: Json): number {
     (usage?.cache_read_input_tokens ?? 0)
 }
 
-// 매번 달라지는 안내(날씨)는 앞부분 캐시가 깨지지 않게 대화 맨 뒤에 붙임
+// 매번 달라지는 안내(날씨, 옛이야기)는 앞부분 캐시가 깨지지 않게 대화 맨 뒤에 붙임
 export async function send(messages: Message[], systemPrompt: string, notice?: string): Promise<Reply> {
   const json = await callClaude({
     model: CHAT_MODEL,
@@ -125,6 +133,7 @@ export async function send(messages: Message[], systemPrompt: string, notice?: s
     text: flatten(segments),
     segments,
     content,
+    toldStories: parseToldStories(textOf(content)),
     inputTokens: totalInputTokens(json.usage),
     cachedInputTokens: json.usage?.cache_read_input_tokens ?? 0,
     outputTokens: json.usage?.output_tokens ?? 0,
@@ -163,7 +172,7 @@ function readVerdict(json: Json): Record<string, unknown> | null {
 export async function classifyTopic(
   latest: string,
   recent: Message[],
-): Promise<{ allowed: boolean; asksWeather: WeatherQuestion | null }> {
+): Promise<{ allowed: boolean; asksWeather: WeatherQuestion | null; asksPast: boolean }> {
   const input = {
     recent_conversation: recent.map((m) => ({
       speaker: m.role === "user" ? "user" : "pet",
@@ -175,12 +184,20 @@ export async function classifyTopic(
     model: CHAT_MODEL,
     max_tokens: 2048,
     system: cachedSystem(CLASSIFIER_PROMPT),
-    output_config: verdictSchema({ allowed: { type: "boolean" }, asks_weather: { type: "string", enum: WEATHER_ANSWERS } }),
+    output_config: verdictSchema({
+      allowed: { type: "boolean" },
+      asks_weather: { type: "string", enum: WEATHER_ANSWERS },
+      asks_past: { type: "boolean" },
+    }),
     messages: [{ role: "user", content: JSON.stringify(input, null, 2) }],
   })
   const verdict = readVerdict(json)
   const asked = WEATHER_ANSWERS.find((answer) => answer === verdict?.asks_weather) ?? "none"
-  return { allowed: verdict?.allowed === true, asksWeather: asked === "none" ? null : asked }
+  return {
+    allowed: verdict?.allowed === true,
+    asksWeather: asked === "none" ? null : asked,
+    asksPast: verdict?.asks_past === true,
+  }
 }
 
 // 판정 결과를 읽지 못하면 던짐: 대화 중에는 isSafe가 차단으로, 테스트에서는 실패로 처리

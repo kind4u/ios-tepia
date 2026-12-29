@@ -1,11 +1,12 @@
 import "@supabase/functions-js/edge-runtime.d.ts"
 import { withSupabase } from "@supabase/server"
 import { type Message, RefusedError, UpstreamError, classifyTopic, deflect, isSafe, plainText, send } from "../_shared/claude.ts"
+import { loadBackstory, markTold } from "../_shared/backstory.ts"
 import { loadCatalog } from "../_shared/catalog.ts"
 import { loadMemories, summarizePending } from "../_shared/memory.ts"
 import { applyMoodEvent } from "../_shared/mood.ts"
 import { loadPersona } from "../_shared/personas.ts"
-import { parseSituation, personaPrompt, weatherNotice } from "../_shared/prompts.ts"
+import { parseSituation, pastNotice, personaPrompt, weatherNotice } from "../_shared/prompts.ts"
 import { areaOf, currentWeather } from "../_shared/weather.ts"
 
 const CLASSIFIER_CONTEXT = 6
@@ -60,7 +61,7 @@ export default {
         })
       }
 
-      const [{ data: status, error }, persona, catalog, memories] = await Promise.all([
+      const [{ data: status, error }, persona, catalog, memories, backstory] = await Promise.all([
         db.rpc("strike_status", { p_user_id: userId }),
         loadPersona(db, userId),
         loadCatalog(db),
@@ -68,12 +69,16 @@ export default {
           console.error("load_memories", error)
           return undefined
         }),
+        loadBackstory(db, userId, situation.startedAt).catch((error) => {
+          console.error("load_backstory", error)
+          return undefined
+        }),
       ])
       if (error) throw error
       if (!persona) {
         return Response.json({ kind: "needsPersona" })
       }
-      const systemPrompt = personaPrompt(persona, catalog, situation, memories)
+      const systemPrompt = personaPrompt(persona, catalog, situation, memories, backstory)
       const cooldownSeconds: number = status?.[0]?.cooldown_seconds ?? 0
       const watching: boolean = status?.[0]?.watching ?? false
 
@@ -95,10 +100,14 @@ export default {
       }
 
       const weather = topic.asksWeather === "now_or_later" ? await currentWeather(await areaOf(req)) : null
+      const notices = [
+        topic.asksWeather ? weatherNotice(topic.asksWeather, weather) : null,
+        topic.asksPast && backstory ? pastNotice(backstory.stories) : null,
+      ].filter((notice) => notice !== null)
       const reply = await send(
         [...history, { role: "user", content: message }],
         systemPrompt,
-        topic.asksWeather ? weatherNotice(topic.asksWeather, weather) : undefined,
+        notices.length ? notices.join("\n\n") : undefined,
       )
 
       if (watching && !(await isSafe(message, reply.text))) {
@@ -126,6 +135,8 @@ export default {
           return null
         }),
         saveConversation().catch((error) => console.error("save_conversation", error)),
+        backstory && markTold(db, userId, backstory, reply.toldStories)
+          .catch((error) => console.error("mark_told", error)),
       ])
 
       return Response.json({
