@@ -2,7 +2,7 @@ import DesignSystem
 import Domain
 import SwiftUI
 
-/// 방 → 사료그릇 → 테피 순서로 겹쳐요. 먹을 때 주둥이가 그릇 위로 보여야 해서 테피가 가장 앞이에요.
+/// 방 → 러그 → 가구 → 사료그릇 → 테피 → 간식·장난감 순서로 겹쳐요. 먹을 때 주둥이가 그릇 위로 보여야 해서 테피가 그릇보다 앞이에요.
 struct PetRoom: View {
     static let stageBottom: CGFloat = 0.54
 
@@ -14,6 +14,8 @@ struct PetRoom: View {
     /// 자리가 정해지기 전에는 nil이고, 방만 보여요.
     var placement: PetPlacement?
     var thought: String?
+    /// 불러오기 전에는 nil이고, 가구 없이 보여요.
+    var decoration: RoomDecoration?
 
     var body: some View {
         GeometryReader { proxy in
@@ -24,6 +26,10 @@ struct PetRoom: View {
                 background(room.image, size: proxy.size)
                 if let window = room.windowOverlay(at: time) {
                     background(window, size: proxy.size)
+                }
+
+                ForEach([DecorationSlot.rug, .large, .small]) { slot in
+                    furniture(decoration?[slot], layout: layout)
                 }
 
                 SceneSprite.foodBowl(bowl)
@@ -44,6 +50,8 @@ struct PetRoom: View {
                         .transition(.opacity)
                 }
 
+                furniture(decoration?[.toy], layout: layout)
+
                 lighting
 
                 if let placement, let thought, placement.pose != .eat {
@@ -63,8 +71,23 @@ struct PetRoom: View {
             .animation(.easeInOut(duration: 0.3), value: placement)
             .animation(.easeInOut(duration: 0.3), value: thought)
             .animation(.easeInOut(duration: 0.6), value: time)
+            .animation(.easeInOut(duration: 0.25), value: decoration)
         }
         .accessibilityHidden(true)
+    }
+
+    @ViewBuilder
+    private func furniture(_ item: DecorationItem?, layout: PetRoomLayout) -> some View {
+        if let item, let image = FurnitureSprite.image(named: item.rawValue) {
+            let frame = layout.decorationFrame(item, imageSize: image.size, in: room)
+            Image(uiImage: image)
+                .resizable()
+                .interpolation(item.isFinelyDrawn ? .high : .none)
+                .frame(width: frame.width, height: frame.height)
+                .position(x: frame.midX, y: frame.midY)
+                .id(item)
+                .transition(.opacity)
+        }
     }
 
     /// 창 밖이 어두운데 방 안만 대낮처럼 밝지 않게, 시간대에 맞는 색을 옅게 입혀요.
@@ -102,7 +125,8 @@ struct PetRoom: View {
 #Preview("엎드리기") {
     PetRoom(
         breedCode: "goldenRetriever", stage: .adult, room: .cozy, bowl: .empty,
-        placement: PetPlacement(spot: .right, pose: .lie, isFlipped: true), thought: "🍖"
+        placement: PetPlacement(spot: .right, pose: .lie, isFlipped: true), thought: "🍖",
+        decoration: RoomDecoration([.sledSofa, .snowTable, .cloudRug, .shibaDoll])
     )
     .ignoresSafeArea()
 }
