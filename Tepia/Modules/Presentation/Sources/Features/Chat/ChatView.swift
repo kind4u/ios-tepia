@@ -34,6 +34,8 @@ struct ChatView: View {
         return min(closedCurtainGap, max(Self.openCurtainGap, visibleListHeight - messagesHeight))
     }
 
+    private var isDecorating: Bool { store.destination?.is(\.roomDecoration) ?? false }
+
     var body: some View {
         VStack(spacing: 0) {
             header
@@ -63,6 +65,9 @@ struct ChatView: View {
                         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { inputBarHeight = $0 }
                 }
         }
+        .opacity(isDecorating ? 0 : 1)
+        .allowsHitTesting(!isDecorating)
+        .accessibilityHidden(isDecorating)
         .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.top } action: { topInset = $0 }
         .background {
             TimelineView(.everyMinute) { context in
@@ -73,7 +78,8 @@ struct ChatView: View {
                     time: store.timeOverride ?? TimeOfDay(date: context.date),
                     bowl: store.bowl,
                     placement: store.placement,
-                    thought: store.thought
+                    thought: store.thought,
+                    decoration: store.decoration
                 )
             }
                 .offset(y: -sceneLift)
@@ -82,6 +88,7 @@ struct ChatView: View {
                 .onTapGesture { isInputFocused = false }
         }
         .animation(.easeOut(duration: 0.25), value: isInputFocused)
+        .animation(.easeInOut(duration: 0.25), value: isDecorating)
         .task(id: scenePhase) {
             guard scenePhase == .active else { return }
             await store.send(.sceneBecameActive).finish()
@@ -97,6 +104,9 @@ struct ChatView: View {
         }
         .sheet(item: $store.scope(state: \.destination?.walkCalendar, action: \.destination.walkCalendar)) { store in
             WalkCalendarView(store: store)
+        }
+        .sheet(item: $store.scope(state: \.destination?.roomDecoration, action: \.destination.roomDecoration)) { store in
+            RoomDecorationView(store: store)
         }
         .fullScreenCover(item: $store.scope(state: \.destination?.intro, action: \.destination.intro)) { store in
             IntroView(store: store)
@@ -117,6 +127,9 @@ struct ChatView: View {
 
                 Button("걸음 기록", systemImage: "figure.walk") { presentSheet(.walkCalendarTapped) }
                     .labelStyle(.iconOnly)
+                Button("방 꾸미기", systemImage: "sofa") { presentSheet(.roomDecorationTapped) }
+                    .labelStyle(.iconOnly)
+                    .disabled(store.savedDecoration == nil)
                 Button("프로필 편집", systemImage: "pencil") { presentSheet(.profileEditTapped) }
                     .labelStyle(.iconOnly)
                     .disabled(store.isSending)
