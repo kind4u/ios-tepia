@@ -6,6 +6,24 @@ public enum Brand {
     public static let onPrimary = DesignSystemAsset.brandOnPrimary.swiftUIColor
     public static let accent = DesignSystemAsset.brandAccent.swiftUIColor
     public static let surface = DesignSystemAsset.brandSurface.swiftUIColor
+
+    public static let onRare = DesignSystemAsset.onRare.swiftUIColor
+    public static let rare = LinearGradient(
+        colors: [DesignSystemAsset.rareBlue.swiftUIColor, DesignSystemAsset.rareViolet.swiftUIColor],
+        startPoint: .topLeading,
+        endPoint: .bottomTrailing
+    )
+    public static let pearl = LinearGradient(
+        colors: [
+            DesignSystemAsset.pearlBlue.swiftUIColor,
+            DesignSystemAsset.pearlViolet.swiftUIColor,
+            DesignSystemAsset.pearlPink.swiftUIColor,
+            DesignSystemAsset.pearlViolet.swiftUIColor,
+            DesignSystemAsset.pearlBlue.swiftUIColor,
+        ],
+        startPoint: .topLeading,
+        endPoint: .bottomTrailing
+    )
 }
 
 public struct PrimaryButtonStyle: ButtonStyle {

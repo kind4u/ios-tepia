@@ -36,18 +36,19 @@ struct SourceCard: View {
             .overlay(alignment: .topTrailing) {
                 if isSelected {
                     Image(systemName: "checkmark.circle.fill")
-                        .foregroundStyle(Brand.accent)
+                        .foregroundStyle(Brand.primary)
                         .padding(8)
                 }
             }
-            .overlay(
-                RoundedRectangle(cornerRadius: 12)
-                    .stroke(isSelected ? Brand.accent : Color.gray.opacity(0.3), lineWidth: isSelected ? 2 : 1)
-            )
+            .background(Brand.surface)
+            .clipShape(shape)
+            .overlay { shape.strokeBorder(Brand.primary.opacity(isSelected ? 1 : 0.35), lineWidth: isSelected ? 2.5 : 1) }
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
+
+    private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: 12) }
 
     @ViewBuilder private var building: some View {
         if let image = BuildingSprite.image(sourceCode: source.code) {

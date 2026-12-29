@@ -9,6 +9,7 @@ struct CandidateCard: View {
     let action: () -> Void
 
     private var breed: Breed? { catalog.breed(code: candidate.breedCode) }
+    private var isRare: Bool { breed?.isRare == true }
     private var temperament: Temperament { catalog.temperament(for: candidate) }
 
     var body: some View {
@@ -20,12 +21,12 @@ struct CandidateCard: View {
                     HStack(spacing: 6) {
                         Text(breed?.label ?? candidate.breedCode)
                             .font(.headline)
-                        if breed?.isRare == true {
+                        if isRare {
                             RareBadge()
                         }
                         Spacer(minLength: 0)
                         Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
-                            .foregroundStyle(isSelected ? Brand.accent : .secondary)
+                            .foregroundStyle(checkStyle)
                     }
                     Text("\(candidate.ageDescription) · \(temperament.label)")
                         .font(.subheadline)
@@ -35,13 +36,30 @@ struct CandidateCard: View {
             }
             .padding()
             .contentShape(Rectangle())
-            .overlay(
-                RoundedRectangle(cornerRadius: 12)
-                    .stroke(isSelected ? Brand.accent : Color.gray.opacity(0.3), lineWidth: isSelected ? 2 : 1)
-            )
+            .background {
+                if isRare {
+                    PearlBackground()
+                } else {
+                    Brand.surface
+                }
+            }
+            .clipShape(shape)
+            .overlay { shape.strokeBorder(borderStyle, lineWidth: isSelected ? 2.5 : (isRare ? 1.5 : 1)) }
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+
+    private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: 12) }
+
+    private var checkStyle: AnyShapeStyle {
+        guard isSelected else { return AnyShapeStyle(.secondary) }
+        return isRare ? AnyShapeStyle(Brand.rare) : AnyShapeStyle(Brand.primary)
+    }
+
+    private var borderStyle: AnyShapeStyle {
+        if isRare { return AnyShapeStyle(Brand.rare) }
+        return AnyShapeStyle(Brand.primary.opacity(isSelected ? 1 : 0.35))
     }
 }
 
@@ -51,8 +69,8 @@ struct RareBadge: View {
             .font(.caption2.bold())
             .padding(.horizontal, 6)
             .padding(.vertical, 2)
-            .foregroundStyle(Brand.onPrimary)
-            .background(Capsule().fill(Brand.accent))
+            .foregroundStyle(Brand.onRare)
+            .background(Capsule().fill(Brand.rare))
     }
 }
 
