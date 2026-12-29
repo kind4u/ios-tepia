@@ -9,32 +9,54 @@ struct ChatView: View {
     @FocusState private var isInputFocused: Bool
     @State private var sceneHeight: CGFloat = 0
     @State private var topInset: CGFloat = 0
+    @State private var headerHeight: CGFloat = 0
     @State private var inputBarHeight: CGFloat = 0
+    @State private var messagesHeight: CGFloat = 0
+    @State private var visibleListHeight: CGFloat = 0
 
     private static let listID = "messages"
     private static let fadeHeight: CGFloat = 20
+    private static let openCurtainGap: CGFloat = 8
 
     private var maxLift: CGFloat { sceneHeight * 0.11 }
 
     private var sceneLift: CGFloat { isInputFocused ? maxLift : 0 }
 
-    /// 목록 높이가 키보드와 따로 바뀌면 말풍선이 출렁여서, 목록은 늘 방이 올라갔을 때의 자리에서 시작하고 커튼만 움직여요.
-    private var listTop: CGFloat { max(0, sceneHeight * PetRoom.stageBottom - maxLift - topInset) }
+    /// 목록 높이가 키보드와 따로 바뀌면 말풍선이 출렁여서, 목록은 늘 상단 UI 바로 아래에서 시작하고 커튼만 움직여요.
+    private var closedCurtainGap: CGFloat {
+        max(Self.openCurtainGap, sceneHeight * PetRoom.stageBottom - topInset - headerHeight)
+    }
 
-    private var curtainGap: CGFloat { maxLift - sceneLift }
+    private var curtainGap: CGFloat { isInputFocused ? Self.openCurtainGap : closedCurtainGap }
+
+    private var listTopPadding: CGFloat {
+        guard isInputFocused else { return closedCurtainGap }
+        return min(closedCurtainGap, max(Self.openCurtainGap, visibleListHeight - messagesHeight))
+    }
 
     var body: some View {
         VStack(spacing: 0) {
             header
-                .frame(height: listTop, alignment: .top)
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { headerHeight = $0 }
             conversation
-                .safeAreaInset(edge: .bottom, spacing: 0) { inputBarEraser }
-                .compositingGroup()
+                .safeAreaInset(edge: .bottom, spacing: 0) {
+                    Color.clear
+                        .frame(height: inputBarHeight)
+                        .allowsHitTesting(false)
+                }
+                .mask { inputBarCutout }
                 .mask { curtainEdgeFade }
                 .background {
                     Color.black.opacity(0.4)
                         .padding(.top, curtainGap)
                         .ignoresSafeArea(edges: [.horizontal, .bottom])
+                }
+                .overlay(alignment: .top) {
+                    Color.clear
+                        .frame(height: curtainGap)
+                        .contentShape(Rectangle())
+                        .onTapGesture { isInputFocused = false }
+                        .accessibilityHidden(true)
                 }
                 .overlay(alignment: .bottom) {
                     inputBar
@@ -156,12 +178,17 @@ struct ChatView: View {
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
                 }
+                .frame(maxWidth: .infinity)
                 .padding()
-                .padding(.top, maxLift)
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { messagesHeight = $0 }
+                .padding(.top, listTopPadding)
                 .id(Self.listID)
             }
-            .onScrollGeometryChange(for: CGFloat.self) { $0.contentInsets.bottom } action: { _, _ in scrollToLast(proxy) }
-            .scrollDismissesKeyboard(.immediately)
+            .defaultScrollAnchor(.bottom, for: .sizeChanges)
+            .onScrollGeometryChange(for: CGFloat.self) { $0.containerSize.height } action: { visibleListHeight = $1 }
+            .onScrollGeometryChange(for: CGFloat.self) { $0.contentSize.height - $0.containerSize.height } action: { _, _ in scrollToLast(proxy) }
+            .scrollDismissesKeyboard(.never)
+            .contentShape(Rectangle())
             .onTapGesture { isInputFocused = false }
             .onChange(of: store.messages.count) { scrollToLast(proxy) }
             .onChange(of: store.isSending) { scrollToLast(proxy) }
@@ -178,21 +205,15 @@ struct ChatView: View {
         .ignoresSafeArea(edges: .bottom)
     }
 
-    /// 입력창 뒤와 아래의 말풍선을 지워요. 목록에 마스크를 씌우면 키보드가 움직일 때 어긋나서, 입력창과 같이 움직이는 자리에 둬요.
-    private var inputBarEraser: some View {
-        Color.clear
-            .frame(height: inputBarHeight)
-            .background {
-                VStack(spacing: 0) {
-                    LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom)
-                        .frame(height: Self.fadeHeight)
-                    Color.black
-                }
-                .padding(.top, -Self.fadeHeight)
-                .ignoresSafeArea(edges: .bottom)
-                .blendMode(.destinationOut)
-            }
-            .allowsHitTesting(false)
+    /// 커튼 마스크와 합치면 키보드와 커튼의 움직임이 섞여 입력창과 어긋날 수 있어서 따로 둬요.
+    /// destinationOut으로 지우면 PIP와 겹칠 때 검은 판이 그대로 보여서 마스크를 써요.
+    private var inputBarCutout: some View {
+        VStack(spacing: 0) {
+            Color.black
+            LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom)
+                .frame(height: Self.fadeHeight)
+            Color.clear.frame(height: inputBarHeight)
+        }
     }
 
     private var inputBar: some View {
@@ -212,13 +233,6 @@ struct ChatView: View {
                     .frame(minHeight: 40)
                     .background(Brand.surface, in: RoundedRectangle(cornerRadius: 20))
                     .focused($isInputFocused)
-                    .submitLabel(.send)
-                    .onChange(of: store.input) { old, new in
-                        // 여러 줄 입력창은 onSubmit이 불리지 않아서, 엔터로 줄이 바뀌면 되돌리고 보내요.
-                        guard new == old + "\n" else { return }
-                        store.send(.binding(.set(\.input, old)))
-                        store.send(.sendTapped)
-                    }
                 Button { store.send(.sendTapped) } label: {
                     Image(systemName: "paperplane.fill")
                         .foregroundStyle(Brand.onPrimary)
