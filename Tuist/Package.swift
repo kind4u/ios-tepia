@@ -16,7 +16,7 @@ import PackageDescription
 let package = Package(
     name: "Tepia",
     dependencies: [
-        .package(url: "https://github.com/pointfreeco/swift-composable-architecture", from: "1.26.2"),
+        .package(url: "https://github.com/pointfreeco/swift-composable-architecture", from: "1.27.1"),
         .package(url: "https://github.com/supabase/supabase-swift", from: "2.55.8"),
     ]
 )

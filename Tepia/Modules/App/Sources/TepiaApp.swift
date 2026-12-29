@@ -29,7 +29,7 @@ struct TepiaApp: App {
             case .active:
                 Task { await StepSync.run() }
             case .background:
-                StepSync.schedule()
+                Task { await StepSync.schedule() }
             default:
                 break
             }
