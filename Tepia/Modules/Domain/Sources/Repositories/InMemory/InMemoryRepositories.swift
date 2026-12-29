@@ -236,3 +236,22 @@ extension PersonaCatalog {
         ]
     )!
 }
+
+public final class InMemoryRoomDecorationRepository: RoomDecorationRepository {
+    private let snapshot: Mutex<RoomDecorationSnapshot>
+
+    public init(snapshot: RoomDecorationSnapshot = RoomDecorationSnapshot()) {
+        self.snapshot = Mutex(snapshot)
+    }
+
+    public func load() async throws -> RoomDecorationSnapshot {
+        snapshot.withLock { $0 }
+    }
+
+    public func save(_ decoration: RoomDecoration) async throws -> RoomDecorationSnapshot {
+        snapshot.withLock {
+            $0.decoration = decoration
+            return $0
+        }
+    }
+}

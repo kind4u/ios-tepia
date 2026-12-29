@@ -10,6 +10,7 @@ struct TepiaApp: App {
         prepareDependencies {
             $0.personaRepository = AppDependencies.personaRepository
             $0.moodRepository = AppDependencies.moodRepository
+            $0.roomDecorationRepository = AppDependencies.roomDecorationRepository
             $0.chatRepository = AppDependencies.chatRepository
             $0.chatActivityStore = AppDependencies.chatActivityStore
             $0.introStore = AppDependencies.introStore

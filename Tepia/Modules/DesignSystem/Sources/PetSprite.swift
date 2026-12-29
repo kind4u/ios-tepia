@@ -84,9 +84,12 @@ public enum BuildingSprite {
     }
 }
 
-/// 방 배경이에요. 벽과 바닥의 경계 높이가 모두 같아서 테피와 소품을 같은 좌표에 놓을 수 있어요.
+/// 가구 없이 벽, 바닥, 창문만 있는 방 배경이에요. 벽과 바닥의 경계 높이가 모두 같아서 테피와 소품을 같은 좌표에 놓을 수 있어요.
 public enum RoomTemplate: String, CaseIterable, Sendable {
     case study, cozy, garden
+
+    /// 배경 그림의 픽셀 크기예요. 가구 위치도 이 크기를 기준으로 적어요.
+    public static let canvas = CGSize(width: 756, height: 1344)
 
     public var image: Image { Image("Rooms/\(rawValue)", bundle: .module) }
 
@@ -100,6 +103,13 @@ public enum RoomTemplate: String, CaseIterable, Sendable {
         case .study, .garden: .day
         case .cozy: .evening
         }
+    }
+}
+
+/// 방에 놓는 가구와 소품이에요. `Furniture` 에셋 폴더에 서버의 아이템 코드 이름으로 들어 있어요.
+public enum FurnitureSprite {
+    public static func image(named name: String) -> UIImage? {
+        UIImage(named: "Furniture/\(name)", in: .module, with: nil)
     }
 }
 

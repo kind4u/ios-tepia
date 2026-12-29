@@ -26,6 +26,28 @@ struct PetRoomLayoutTests {
         }
     }
 
+    @Test("아이템마다 그림이 있고, 어느 방과 화면에서든 거의 잘리지 않는다", arguments: DecorationItem.allCases, RoomTemplate.allCases)
+    func decoration_staysOnScreen(item: DecorationItem, room: RoomTemplate) throws {
+        let image = try #require(FurnitureSprite.image(named: item.rawValue))
+        for screen in Self.screens {
+            let frame = PetRoomLayout(size: screen).decorationFrame(item, imageSize: image.size, in: room)
+            let visible = frame.intersection(CGRect(origin: .zero, size: screen))
+            #expect(visible.width > frame.width * 0.94)
+        }
+    }
+
+    @Test("가장 큰 가구와 소품을 놓아도 서로 많이 겹치지 않는다", arguments: RoomTemplate.allCases)
+    func decoration_largeAndSmallKeepDistance(room: RoomTemplate) throws {
+        let layout = PetRoomLayout(size: CGSize(width: 402, height: 874))
+        for large in DecorationSlot.large.items {
+            for small in DecorationSlot.small.items {
+                let a = layout.decorationFrame(large, imageSize: try #require(FurnitureSprite.image(named: large.rawValue)).size, in: room)
+                let b = layout.decorationFrame(small, imageSize: try #require(FurnitureSprite.image(named: small.rawValue)).size, in: room)
+                #expect(a.intersection(b).width < b.width * 0.15, "\(large) \(small)")
+            }
+        }
+    }
+
     @Test("먹을 때는 어느 견종이든 주둥이가 그릇 안에 있다", arguments: ["goldenRetriever", "spitz", "chihuahua", "dachshund"], LifeStage.allCases)
     func eating_putsMouthInBowl(breed: String, stage: LifeStage) {
         let layout = PetRoomLayout(size: CGSize(width: 402, height: 874))
