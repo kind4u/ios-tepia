@@ -13,12 +13,14 @@ public struct ClaudeReply: Equatable, Sendable {
     public let segments: [ReplySegment]
     public let content: JSONValue
     public let inputTokens: Int
+    public let cachedInputTokens: Int
     public let outputTokens: Int
 
-    public init(segments: [ReplySegment], content: JSONValue, inputTokens: Int, outputTokens: Int) {
+    public init(segments: [ReplySegment], content: JSONValue, inputTokens: Int, cachedInputTokens: Int = 0, outputTokens: Int) {
         self.segments = segments
         self.content = content
         self.inputTokens = inputTokens
+        self.cachedInputTokens = cachedInputTokens
         self.outputTokens = outputTokens
     }
 }

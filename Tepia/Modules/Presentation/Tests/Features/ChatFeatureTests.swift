@@ -121,7 +121,7 @@ struct ChatFeatureTests {
                 role: .assistant,
                 segments: reply.segments,
                 apiContent: reply.content,
-                usage: "입력 10 · 출력 5 토큰 · 출력 검사함"
+                usage: "입력 10(캐시 0) · 출력 5 토큰 · 출력 검사함"
             ))
         }
         #expect(activity.lastChatAt() == now)

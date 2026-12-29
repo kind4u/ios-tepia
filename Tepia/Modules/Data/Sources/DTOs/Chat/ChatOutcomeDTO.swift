@@ -13,6 +13,7 @@ enum ChatOutcomeDTO {
                     segments: segments,
                     content: content,
                     inputTokens: json["inputTokens"]?.intValue ?? 0,
+                    cachedInputTokens: json["cachedInputTokens"]?.intValue ?? 0,
                     outputTokens: json["outputTokens"]?.intValue ?? 0
                 ),
                 watched: json["watching"]?.boolValue ?? false,

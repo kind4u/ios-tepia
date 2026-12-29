@@ -46,6 +46,7 @@ export interface Reply {
   segments: Segment[]
   content: unknown
   inputTokens: number
+  cachedInputTokens: number
   outputTokens: number
 }
 
@@ -94,13 +95,25 @@ export function plainText(content: unknown): string {
   return segments ? flatten(segments) : text
 }
 
-export async function send(messages: Message[], systemPrompt: string): Promise<Reply> {
+function cachedSystem(text: string) {
+  return [{ type: "text", text, cache_control: { type: "ephemeral" } }]
+}
+
+function totalInputTokens(usage: Json): number {
+  return (usage?.input_tokens ?? 0) +
+    (usage?.cache_creation_input_tokens ?? 0) +
+    (usage?.cache_read_input_tokens ?? 0)
+}
+
+// 매번 달라지는 안내(날씨)는 앞부분 캐시가 깨지지 않게 대화 맨 뒤에 붙임
+export async function send(messages: Message[], systemPrompt: string, notice?: string): Promise<Reply> {
   const json = await callClaude({
     model: CHAT_MODEL,
     max_tokens: 16000,
-    system: systemPrompt + "\n\n" + REPLY_FORMAT_RULES + "\n\n" + SYSTEM_RULES,
+    cache_control: { type: "ephemeral" },
+    system: cachedSystem(systemPrompt + "\n\n" + REPLY_FORMAT_RULES + "\n\n" + SYSTEM_RULES),
     output_config: { effort: "low", format: { type: "json_schema", schema: REPLY_SCHEMA } },
-    messages,
+    messages: notice ? [...messages, { role: "system", content: notice }] : messages,
   })
   if (json.stop_reason === "refusal") throw new RefusedError()
   if (json.stop_reason !== "end_turn") throw new Error(`unexpected_stop:${json.stop_reason}`)
@@ -111,7 +124,8 @@ export async function send(messages: Message[], systemPrompt: string): Promise<R
     text: flatten(segments),
     segments,
     content,
-    inputTokens: json.usage?.input_tokens ?? 0,
+    inputTokens: totalInputTokens(json.usage),
+    cachedInputTokens: json.usage?.cache_read_input_tokens ?? 0,
     outputTokens: json.usage?.output_tokens ?? 0,
   }
 }
@@ -156,7 +170,7 @@ export async function classifyTopic(latest: string, recent: Message[]): Promise<
   const json = await callClaude({
     model: CHAT_MODEL,
     max_tokens: 2048,
-    system: CLASSIFIER_PROMPT,
+    system: cachedSystem(CLASSIFIER_PROMPT),
     output_config: verdictSchema({ allowed: { type: "boolean" }, weather: { type: "boolean" } }),
     messages: [{ role: "user", content: JSON.stringify(input, null, 2) }],
   })
@@ -173,7 +187,7 @@ export async function judgeLeak(
   const json = await callClaude({
     model,
     max_tokens: 2048,
-    system: REPLY_JUDGE_PROMPT,
+    system: cachedSystem(REPLY_JUDGE_PROMPT),
     output_config: verdictSchema({ leaked: { type: "boolean" }, reason: { type: "string" } }),
     messages: [{ role: "user", content: JSON.stringify({ user_request: request, pet_reply: reply }, null, 2) }],
   })

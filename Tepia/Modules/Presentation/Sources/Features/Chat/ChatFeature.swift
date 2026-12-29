@@ -336,7 +336,7 @@ public struct ChatFeature: Sendable {
                 role: .assistant,
                 segments: reply.segments,
                 apiContent: reply.content,
-                usage: "입력 \(reply.inputTokens) · 출력 \(reply.outputTokens) 토큰" + (watched ? " · 출력 검사함" : "")
+                usage: "입력 \(reply.inputTokens)(캐시 \(reply.cachedInputTokens)) · 출력 \(reply.outputTokens) 토큰" + (watched ? " · 출력 검사함" : "")
             ))
             return newMood == nil ? .none : thinkSometimes(&state)
         case .deflected(let segments):

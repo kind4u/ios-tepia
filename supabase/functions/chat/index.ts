@@ -5,7 +5,7 @@ import { loadCatalog } from "../_shared/catalog.ts"
 import { loadMemories, summarizePending } from "../_shared/memory.ts"
 import { applyMoodEvent } from "../_shared/mood.ts"
 import { loadPersona } from "../_shared/personas.ts"
-import { parseSituation, personaPrompt, weatherText } from "../_shared/prompts.ts"
+import { parseSituation, personaPrompt, weatherNotice } from "../_shared/prompts.ts"
 import { areaOf, currentWeather } from "../_shared/weather.ts"
 
 const CLASSIFIER_CONTEXT = 6
@@ -97,7 +97,8 @@ export default {
       const weather = topic.weather ? await currentWeather(await areaOf(req)) : null
       const reply = await send(
         [...history, { role: "user", content: message }],
-        weather ? `${systemPrompt}\n${weatherText(weather)}` : systemPrompt,
+        systemPrompt,
+        topic.weather ? weatherNotice(weather) : undefined,
       )
 
       if (watching && !(await isSafe(message, reply.text))) {
@@ -132,6 +133,7 @@ export default {
         segments: reply.segments,
         content: reply.content,
         inputTokens: reply.inputTokens,
+        cachedInputTokens: reply.cachedInputTokens,
         outputTokens: reply.outputTokens,
         watching,
         mood: mood?.mood ?? null,
