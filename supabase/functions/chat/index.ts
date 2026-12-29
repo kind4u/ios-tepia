@@ -94,11 +94,11 @@ export default {
         return Response.json({ kind: "deflected", segments: reply.segments })
       }
 
-      const weather = topic.weather ? await currentWeather(await areaOf(req)) : null
+      const weather = topic.asksWeather === "now_or_later" ? await currentWeather(await areaOf(req)) : null
       const reply = await send(
         [...history, { role: "user", content: message }],
         systemPrompt,
-        topic.weather ? weatherNotice(weather) : undefined,
+        topic.asksWeather ? weatherNotice(topic.asksWeather, weather) : undefined,
       )
 
       if (watching && !(await isSafe(message, reply.text))) {

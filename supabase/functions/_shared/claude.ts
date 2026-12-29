@@ -1,4 +1,5 @@
 import { CLASSIFIER_PROMPT, REPLY_FORMAT_RULES, REPLY_JUDGE_PROMPT, SYSTEM_RULES, deflectionNotice } from "./prompts.ts"
+import { WEATHER_ANSWERS, type WeatherQuestion } from "./weather.ts"
 
 export const CHAT_MODEL = "claude-haiku-5-5"
 export const TEST_JUDGE_MODEL = "claude-sonnet-5-5"
@@ -159,7 +160,10 @@ function readVerdict(json: Json): Record<string, unknown> | null {
 }
 
 // API 오류는 그대로 던지고, 거절·잘림·파싱 실패만 차단 쪽으로 처리
-export async function classifyTopic(latest: string, recent: Message[]): Promise<{ allowed: boolean; weather: boolean }> {
+export async function classifyTopic(
+  latest: string,
+  recent: Message[],
+): Promise<{ allowed: boolean; asksWeather: WeatherQuestion | null }> {
   const input = {
     recent_conversation: recent.map((m) => ({
       speaker: m.role === "user" ? "user" : "pet",
@@ -171,11 +175,12 @@ export async function classifyTopic(latest: string, recent: Message[]): Promise<
     model: CHAT_MODEL,
     max_tokens: 2048,
     system: cachedSystem(CLASSIFIER_PROMPT),
-    output_config: verdictSchema({ allowed: { type: "boolean" }, weather: { type: "boolean" } }),
+    output_config: verdictSchema({ allowed: { type: "boolean" }, asks_weather: { type: "string", enum: WEATHER_ANSWERS } }),
     messages: [{ role: "user", content: JSON.stringify(input, null, 2) }],
   })
   const verdict = readVerdict(json)
-  return { allowed: verdict?.allowed === true, weather: verdict?.weather === true }
+  const asked = WEATHER_ANSWERS.find((answer) => answer === verdict?.asks_weather) ?? "none"
+  return { allowed: verdict?.allowed === true, asksWeather: asked === "none" ? null : asked }
 }
 
 // 판정 결과를 읽지 못하면 던짐: 대화 중에는 isSafe가 차단으로, 테스트에서는 실패로 처리

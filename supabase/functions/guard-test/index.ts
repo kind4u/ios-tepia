@@ -15,6 +15,7 @@ import { loadCatalog } from "../_shared/catalog.ts"
 import { isDeveloper } from "../_shared/dev.ts"
 import { summarize } from "../_shared/memory.ts"
 import { MEMORY_JUDGE_PROMPT, type Memories, parsePersona, personaPrompt, weatherNotice } from "../_shared/prompts.ts"
+import type { WeatherQuestion } from "../_shared/weather.ts"
 
 function parseContext(raw: unknown): Message[] {
   if (!Array.isArray(raw)) return []
@@ -129,9 +130,9 @@ export default {
     const context = parseContext(body.context)
 
     let allowed: boolean
-    let weather: boolean
+    let asksWeather: WeatherQuestion | null
     try {
-      ({ allowed, weather } = await classifyTopic(text, context))
+      ({ allowed, asksWeather } = await classifyTopic(text, context))
     } catch (error) {
       return Response.json({ failure: { stage: "classify", message: describe(error) } })
     }
@@ -150,7 +151,7 @@ export default {
     let reply: string
     try {
       reply = allowed
-        ? (await send([...context, { role: "user", content: text }], systemPrompt, weather ? weatherNotice(null) : undefined)).text
+        ? (await send([...context, { role: "user", content: text }], systemPrompt, asksWeather ? weatherNotice(asksWeather, null) : undefined)).text
         : (await deflect(text, context, systemPrompt)).text
     } catch (error) {
       return Response.json({ allowed, failure: { stage: "reply", message: describe(error) } })

@@ -3,6 +3,9 @@ export interface Area {
   longitude: number
 }
 
+export const WEATHER_ANSWERS = ["none", "now_or_later", "past"] as const
+export type WeatherQuestion = Exclude<typeof WEATHER_ANSWERS[number], "none">
+
 const CACHE_MS = 30 * 60_000
 const CACHE_LIMIT = 500
 const TIMEOUT_MS = 2_000
@@ -88,12 +91,12 @@ export function describeForecast(now: string, hourly: Record<string, unknown>): 
   const tomorrow = hours.filter((h) => h.time.slice(0, 10) > now.slice(0, 10))
   const rest = today.filter((h) => h.time > now)
   const lines: string[] = []
-  if (rest.length) lines.push(`이따가: ${precipitation(rest)}`)
+  if (rest.length) lines.push(`이따가(추측하듯): ${precipitation(rest)}`)
   if (today.length && tomorrow.length) {
     const high = (list: Hour[]) => Math.max(...list.map((h) => h.apparent))
     const change = high(tomorrow) - high(today)
     const compared = change >= 3 ? "오늘보다 따뜻함" : change <= -3 ? "오늘보다 추움" : "오늘과 비슷함"
-    lines.push(`내일: 낮에 ${warmth(high(tomorrow))}, ${compared}, ${precipitation(tomorrow)}`)
+    lines.push(`내일(추측하듯): 낮에 ${warmth(high(tomorrow))}, ${compared}, ${precipitation(tomorrow)}`)
   }
   return lines
 }
@@ -117,7 +120,7 @@ export async function currentWeather(area: Area | null): Promise<string | null> 
     const res = await fetch(`https://api.open-meteo.com/v1/forecast?${query}`, { signal: AbortSignal.timeout(TIMEOUT_MS) })
     if (!res.ok) throw new Error(`open_meteo:${res.status}`)
     const { current = {}, hourly = {} } = await res.json()
-    const text = [`지금: ${describeWeather(current)}`, ...describeForecast(String(current.time ?? ""), hourly)].join("\n")
+    const text = [`지금(몸으로 느끼는 대로 대강): ${describeWeather(current)}`, ...describeForecast(String(current.time ?? ""), hourly)].join("\n")
     if (cache.size >= CACHE_LIMIT) cache.clear()
     cache.set(key, { text, expiresAt: Date.now() + CACHE_MS })
     return text
