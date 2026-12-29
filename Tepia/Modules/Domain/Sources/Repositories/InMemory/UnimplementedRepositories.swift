@@ -128,3 +128,15 @@ public struct UnimplementedStepRepository: StepRepository {
         throw unimplementedFailure("StepRepository.dailySteps")
     }
 }
+
+public struct UnimplementedRoomDecorationRepository: RoomDecorationRepository {
+    public init() {}
+
+    public func load() async throws -> RoomDecorationSnapshot {
+        throw unimplementedFailure("RoomDecorationRepository.load")
+    }
+
+    public func save(_ decoration: RoomDecoration) async throws -> RoomDecorationSnapshot {
+        throw unimplementedFailure("RoomDecorationRepository.save")
+    }
+}

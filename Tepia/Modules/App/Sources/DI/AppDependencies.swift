@@ -10,6 +10,8 @@ enum AppDependencies {
 
     static let moodRepository: MoodRepository = RemoteMoodRepository(apiClient: apiClient)
 
+    static let roomDecorationRepository: RoomDecorationRepository = RemoteRoomDecorationRepository(apiClient: apiClient)
+
     static let chatRepository: ChatRepository = RemoteChatRepository(apiClient: apiClient)
 
     static let chatActivityStore: ChatActivityStore = UserDefaultsChatActivityStore()
