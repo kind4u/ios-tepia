@@ -2,7 +2,7 @@ import "@supabase/functions-js/edge-runtime.d.ts"
 import { withSupabase } from "@supabase/server"
 import { loadCatalog } from "../_shared/catalog.ts"
 import { loadLines } from "../_shared/lines.ts"
-import { loadCandidates, loadPersona, updateProfile } from "../_shared/personas.ts"
+import { loadCandidates, loadMetBreeds, loadPersona, updateProfile } from "../_shared/personas.ts"
 import { parseProfile } from "../_shared/prompts.ts"
 
 export default {
@@ -11,6 +11,10 @@ export default {
     const db = ctx.supabaseAdmin
 
     try {
+      if (req.method === "GET" && new URL(req.url).pathname.endsWith("/met-breeds")) {
+        return Response.json({ metBreeds: await loadMetBreeds(db, userId) })
+      }
+
       if (req.method === "GET") {
         const [persona, catalog, lines] = await Promise.all([
           loadPersona(db, userId),
