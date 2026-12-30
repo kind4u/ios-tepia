@@ -33,22 +33,7 @@ private enum MoodRepositoryKey: DependencyKey {
     static var previewValue: MoodRepository { InMemoryMoodRepository() }
 }
 
-private enum RoomDecorationRepositoryKey: DependencyKey {
-    static var liveValue: RoomDecorationRepository {
-        fatalError("RoomDecorationRepository must be provided via prepareDependencies at app launch.")
-    }
-
-    static var testValue: RoomDecorationRepository { UnimplementedRoomDecorationRepository() }
-
-    static var previewValue: RoomDecorationRepository { InMemoryRoomDecorationRepository() }
-}
-
 extension DependencyValues {
-    public var roomDecorationRepository: RoomDecorationRepository {
-        get { self[RoomDecorationRepositoryKey.self] }
-        set { self[RoomDecorationRepositoryKey.self] = newValue }
-    }
-
     public var chatRepository: ChatRepository {
         get { self[ChatRepositoryKey.self] }
         set { self[ChatRepositoryKey.self] = newValue }
@@ -70,10 +55,6 @@ public struct ChatFeature: Sendable {
     @Reducer
     public enum Destination {
         case profileEditor(ProfileEditorFeature)
-        case guardTest(GuardTestFeature)
-        case walkCalendar(WalkCalendarFeature)
-        case intro(IntroFeature)
-        case roomDecoration(RoomDecorationFeature)
     }
 
     @ObservableState
@@ -86,12 +67,8 @@ public struct ChatFeature: Sendable {
         var isSending = false
         var errorText: String?
         var situation: ChatSituation?
-        var room: RoomTemplate = .study
         /// 개발 도구에서 고른 시간대예요. nil이면 지금 시각을 따라요.
         var timeOverride: TimeOfDay?
-        /// 서버에서 불러온 꾸미기예요. nil이면 아직 불러오지 못한 거예요.
-        var savedDecoration: RoomDecorationSnapshot?
-        var isDecorationUnavailable = false
         var bowl: BowlLevel = .full
         var placement: PetPlacement?
         var thought: String?
@@ -101,13 +78,6 @@ public struct ChatFeature: Sendable {
             self.persona = persona
             self.catalog = catalog
             self.mood = mood
-        }
-
-        /// 꾸미는 동안에는 고르고 있는 모습을 바로 보여 줘요.
-        var decoration: RoomDecoration? {
-            if let editing = destination?.roomDecoration { return editing.draft }
-            guard let savedDecoration else { return isDecorationUnavailable ? room.defaultDecoration : nil }
-            return savedDecoration.decoration ?? room.defaultDecoration
         }
 
         var temperament: Temperament { catalog.temperament(for: persona) }
@@ -124,15 +94,10 @@ public struct ChatFeature: Sendable {
         case thoughtExpired
         case moodVisited(PetMood)
         case personaRefreshed(PetPersona)
-        case decorationLoaded(Result<RoomDecorationSnapshot, any Error>)
         case sendTapped
         case sendResponse(userMessageID: UUID, text: String, Result<ChatOutcome, any Error>)
         case resetTapped
         case profileEditTapped
-        case guardTestTapped
-        case walkCalendarTapped
-        case introReplayTapped
-        case roomDecorationTapped
         case petMoveTapped
         case poseSelected(PetPose)
         case thoughtPreviewTapped
@@ -148,7 +113,6 @@ public struct ChatFeature: Sendable {
     @Dependency(\.chatActivityStore) var chatActivityStore
     @Dependency(\.moodRepository) var moodRepository
     @Dependency(\.personaRepository) var personaRepository
-    @Dependency(\.roomDecorationRepository) var roomDecorationRepository
     @Dependency(\.date.now) var now
     @Dependency(\.uuid) var uuid
     @Dependency(\.continuousClock) var clock
@@ -185,9 +149,6 @@ public struct ChatFeature: Sendable {
                         if let persona = try? await personaRepository.load().persona {
                             await send(.personaRefreshed(persona))
                         }
-                    } : .none,
-                    state.savedDecoration == nil ? .run { send in
-                        await send(.decorationLoaded(Result { try await roomDecorationRepository.load() }))
                     } : .none
                 )
 
@@ -209,15 +170,6 @@ public struct ChatFeature: Sendable {
                 state.persona = persona
                 return .none
 
-            case .decorationLoaded(.success(let snapshot)):
-                state.savedDecoration = snapshot
-                state.isDecorationUnavailable = false
-                return .none
-
-            case .decorationLoaded(.failure):
-                state.isDecorationUnavailable = true
-                return .none
-
             case .sendTapped:
                 return send(&state)
 
@@ -230,21 +182,6 @@ public struct ChatFeature: Sendable {
 
             case .profileEditTapped:
                 state.destination = .profileEditor(ProfileEditorFeature.State(persona: state.persona, catalog: state.catalog))
-                return .none
-
-            case .guardTestTapped:
-                state.destination = .guardTest(GuardTestFeature.State(persona: state.persona, mood: state.mood))
-                return .none
-
-            case .walkCalendarTapped:
-                state.destination = .walkCalendar(WalkCalendarFeature.State())
-                return .none
-
-            case .roomDecorationTapped:
-                guard let saved = state.savedDecoration else { return .none }
-                state.destination = .roomDecoration(RoomDecorationFeature.State(
-                    saved: saved, draft: saved.decoration ?? state.room.defaultDecoration, catalog: state.catalog
-                ))
                 return .none
 
             case .petMoveTapped:
@@ -263,30 +200,10 @@ public struct ChatFeature: Sendable {
             case .thoughtPreviewTapped:
                 return think(&state)
 
-            case .introReplayTapped:
-                state.destination = .intro(IntroFeature.State())
-                return .none
-
-            case .destination(.presented(.intro(.delegate(.finished)))):
-                state.destination = nil
-                return .none
-
             case .destination(.presented(.profileEditor(.delegate(.saved(let persona))))):
                 guard persona != state.persona else { return .none }
                 state.persona = persona
                 return resetConversation(&state)
-
-            case .destination(.presented(.roomDecoration(.delegate(.saved(let snapshot))))):
-                state.savedDecoration = snapshot
-                return .none
-
-            case .destination(.presented(.guardTest(.delegate(.moodChanged(let mood))))):
-                state.mood = mood
-                return .none
-
-            case .destination(.presented(.guardTest(.delegate(.adoptionReset)))):
-                state.destination = nil
-                return .send(.delegate(.personaMissing))
 
             case .destination, .delegate:
                 return .none

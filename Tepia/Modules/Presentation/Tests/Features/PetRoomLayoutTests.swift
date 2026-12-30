@@ -26,7 +26,7 @@ struct PetRoomLayoutTests {
         }
     }
 
-    @Test("아이템마다 그림이 있고, 어느 방과 화면에서든 거의 잘리지 않는다", arguments: DecorationItem.allCases, RoomTemplate.allCases)
+    @Test("아이템마다 그림이 있고, 어느 방과 화면에서든 거의 잘리지 않는다", arguments: DecorationItem.allCases.filter { $0.slot != .room }, RoomTemplate.allCases)
     func decoration_staysOnScreen(item: DecorationItem, room: RoomTemplate) throws {
         let image = try #require(FurnitureSprite.image(named: item.rawValue))
         for screen in Self.screens {
@@ -34,6 +34,13 @@ struct PetRoomLayoutTests {
             let visible = frame.intersection(CGRect(origin: .zero, size: screen))
             #expect(visible.width > frame.width * 0.94)
         }
+    }
+
+    @Test("방 아이템마다 배경이 있다")
+    func room_matchesTemplate() {
+        #expect(DecorationSlot.room.items.map(\.rawValue) == RoomTemplate.allCases.map(\.rawValue))
+        #expect(RoomDecoration([.garden]).room == .garden)
+        #expect(RoomDecoration().room == .study)
     }
 
     @Test("가장 큰 가구와 소품을 놓아도 서로 많이 겹치지 않는다", arguments: RoomTemplate.allCases)

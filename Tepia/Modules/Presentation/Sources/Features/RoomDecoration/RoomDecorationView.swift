@@ -3,93 +3,121 @@ import DesignSystem
 import Domain
 import SwiftUI
 
-/// 위쪽 방에서 고른 모습을 바로 볼 수 있게 화면 아래쪽만 덮어요.
 struct RoomDecorationView: View {
     @Bindable var store: StoreOf<RoomDecorationFeature>
 
     private static let spacing: CGFloat = 10
-    private static let margin: CGFloat = 16
-    private static let cardsPerPage: CGFloat = 3.5
+    private static let columns = Array(repeating: GridItem(.flexible(), spacing: spacing), count: 3)
+    private static let thumbnailHeight: CGFloat = 72
 
     var body: some View {
         NavigationStack {
-            VStack(spacing: 14) {
-                Picker("종류", selection: $store.slot) {
-                    ForEach(DecorationSlot.allCases) { Text($0.label).tag($0) }
+            Group {
+                if store.saved != nil {
+                    editor
+                } else if store.isUnavailable {
+                    ContentUnavailableView {
+                        Label("방을 불러오지 못했어요", systemImage: "wifi.exclamationmark")
+                    } description: {
+                        Text("인터넷 연결을 확인하고 다시 시도해 주세요.")
+                    } actions: {
+                        Button("다시 시도") { store.send(.task) }
+                    }
+                } else {
+                    ProgressView()
                 }
-                .pickerStyle(.segmented)
-                .padding(.horizontal, Self.margin)
-
-                items
-
-                if let saveError = store.saveError {
-                    Text(saveError)
-                        .font(.footnote)
-                        .foregroundStyle(.red)
-                }
-                Spacer(minLength: 0)
             }
-            .padding(.top, 8)
-            .navigationTitle("방 꾸미기")
+            .navigationTitle("꾸미기")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("취소") { store.send(.cancelTapped) }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    if store.isSaving {
-                        ProgressView()
-                    } else {
-                        Button("완료") { store.send(.doneTapped) }
+                if store.hasChanges {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("되돌리기") { store.send(.revertTapped) }
+                            .disabled(store.isSaving)
+                    }
+                    ToolbarItem(placement: .confirmationAction) {
+                        if store.isSaving {
+                            ProgressView()
+                        } else {
+                            Button("적용") { store.send(.applyTapped) }
+                        }
                     }
                 }
             }
         }
-        .presentationDetents([.fraction(0.4)])
-        .presentationBackgroundInteraction(.enabled)
-        .presentationBackground(Color(.systemBackground))
-        .interactiveDismissDisabled(store.isSaving)
+        .task { store.send(.task) }
     }
 
-    private var items: some View {
-        ScrollViewReader { proxy in
-            ScrollView(.horizontal) {
-                HStack(spacing: Self.spacing) {
-                    card(label: "비우기", isSelected: store.draft[store.slot] == nil) {
-                        Image(systemName: "nosign")
-                            .font(.title)
-                            .foregroundStyle(.secondary)
-                    } action: {
-                        store.send(.clearTapped)
-                    }
-                    ForEach(store.slot.items) { item in
-                        let isOwned = store.saved.ownedItems.contains(item)
-                        card(
-                            label: isOwned ? item.label : lockedLabel(item),
-                            isSelected: store.draft[store.slot] == item,
-                            isExclusive: item.requiredBreedCode != nil
-                        ) {
-                            thumbnail(item, isOwned: isOwned)
-                        } action: {
-                            store.send(.itemTapped(item))
-                        }
-                        .id(item)
-                        .disabled(!isOwned)
-                        .accessibilityLabel(isOwned ? item.label : "\(item.label), 잠김, \(lockedLabel(item))")
-                    }
+    private var editor: some View {
+        VStack(spacing: 12) {
+            RoomPreview(decoration: store.preview)
+                .padding(.horizontal)
+
+            if let saveError = store.saveError {
+                Text(saveError)
+                    .font(.footnote)
+                    .foregroundStyle(.red)
+            }
+
+            Picker("종류", selection: $store.slot) {
+                ForEach(DecorationSlot.allCases) { Text($0.label).tag($0) }
+            }
+            .pickerStyle(.segmented)
+            .padding(.horizontal)
+
+            ScrollView {
+                LazyVGrid(columns: Self.columns, spacing: Self.spacing) {
+                    items
                 }
-                .padding(.horizontal, Self.margin)
+                .padding(.horizontal)
                 .padding(.vertical, 2)
             }
-            .scrollIndicators(.hidden)
-            .onAppear { proxy.scrollTo(store.draft[store.slot], anchor: .center) }
             .id(store.slot)
+        }
+        .padding(.top, 4)
+    }
+
+    @ViewBuilder
+    private var items: some View {
+        let slot = store.slot
+        if slot.canBeEmpty {
+            card(label: "비우기", isSelected: store.preview[slot] == nil, isApplied: store.applied?[slot] == nil) {
+                Image(systemName: "nosign")
+                    .font(.title)
+                    .foregroundStyle(.secondary)
+            } action: {
+                store.send(.clearTapped)
+            }
+        }
+        ForEach(slot.items) { item in
+            let isOwned = store.saved?.ownedItems.contains(item) == true
+            card(
+                label: isOwned ? item.label : lockedLabel(item),
+                isSelected: store.preview[slot] == item,
+                isApplied: store.applied?[slot] == item,
+                isExclusive: item.requiredBreedCode != nil
+            ) {
+                thumbnail(item)
+                    .opacity(isOwned ? 1 : 0.35)
+                    .overlay {
+                        if !isOwned {
+                            Image(systemName: "lock.fill")
+                                .font(.title3)
+                                .foregroundStyle(Brand.rare)
+                        }
+                    }
+            } action: {
+                store.send(.itemTapped(item))
+            }
+            .disabled(!isOwned)
+            .accessibilityLabel(isOwned ? item.label : "\(item.label), 잠김, \(lockedLabel(item))")
         }
     }
 
     private func card(
         label: String,
         isSelected: Bool,
+        isApplied: Bool,
         isExclusive: Bool = false,
         @ViewBuilder content: () -> some View,
         action: @escaping () -> Void
@@ -100,7 +128,7 @@ struct RoomDecorationView: View {
             VStack(spacing: 6) {
                 content()
                     .frame(maxWidth: .infinity)
-                    .frame(height: 72)
+                    .frame(height: Self.thumbnailHeight)
                 Text(label)
                     .font(.caption)
                     .lineLimit(1)
@@ -116,29 +144,36 @@ struct RoomDecorationView: View {
             }
             .clipShape(shape)
             .overlay { shape.strokeBorder(border, lineWidth: isSelected ? 2.5 : 1) }
+            .overlay(alignment: .topTrailing) {
+                if isApplied {
+                    Image(systemName: "checkmark.circle.fill")
+                        .foregroundStyle(Brand.onPrimary, Brand.primary)
+                        .padding(6)
+                }
+            }
             .contentShape(shape)
         }
         .buttonStyle(.plain)
-        .containerRelativeFrame(.horizontal) { width, _ in
-            (width - Self.margin - Self.spacing * Self.cardsPerPage.rounded(.down)) / Self.cardsPerPage
-        }
         .accessibilityAddTraits(isSelected ? .isSelected : [])
+        .accessibilityValue(isApplied ? "적용 중" : "")
     }
 
     @ViewBuilder
-    private func thumbnail(_ item: DecorationItem, isOwned: Bool) -> some View {
-        if let image = FurnitureSprite.image(named: item.rawValue) {
+    private func thumbnail(_ item: DecorationItem) -> some View {
+        if let room = RoomTemplate(rawValue: item.rawValue) {
+            Color.clear
+                .overlay(alignment: .top) {
+                    ZStack {
+                        room.image.resizable()
+                        room.windowOverlay(at: .day)?.resizable()
+                    }
+                    .aspectRatio(RoomTemplate.canvas, contentMode: .fill)
+                }
+                .clipShape(RoundedRectangle(cornerRadius: 6))
+        } else if let image = FurnitureSprite.image(named: item.rawValue) {
             Image(uiImage: image)
                 .resizable()
                 .scaledToFit()
-                .opacity(isOwned ? 1 : 0.35)
-                .overlay {
-                    if !isOwned {
-                        Image(systemName: "lock.fill")
-                            .font(.title3)
-                            .foregroundStyle(Brand.rare)
-                    }
-                }
         }
     }
 
@@ -146,4 +181,35 @@ struct RoomDecorationView: View {
         guard let code = item.requiredBreedCode else { return item.label }
         return "\(store.catalog.breed(code: code)?.label ?? "희귀 견종") 입양"
     }
+}
+
+/// 테피 없이 가구가 놓이는 곳만 잘라서 보여 줘요. 색을 고르기 쉽게 늘 낮이에요.
+private struct RoomPreview: View {
+    let decoration: RoomDecoration
+
+    /// 배경 그림에서 보여 줄 아래쪽 끝이에요. 러그 바로 아래예요.
+    private static let bottom: CGFloat = 800
+    private static let aspectRatio: CGFloat = 1.4
+
+    var body: some View {
+        Color.clear
+            .aspectRatio(Self.aspectRatio, contentMode: .fit)
+            .overlay {
+                GeometryReader { proxy in
+                    let canvas = RoomTemplate.canvas
+                    let scale = proxy.size.width / canvas.width
+                    PetRoom(breedCode: nil, stage: .adult, decoration: decoration)
+                        .frame(width: proxy.size.width, height: canvas.height * scale)
+                        .offset(y: proxy.size.height - Self.bottom * scale)
+                }
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 16))
+            .accessibilityHidden(true)
+    }
+}
+
+#Preview {
+    RoomDecorationView(store: Store(initialState: RoomDecorationFeature.State(catalog: .sample)) {
+        RoomDecorationFeature()
+    })
 }

@@ -6,6 +6,8 @@ import Testing
 @Suite("루트")
 @MainActor
 struct RootFeatureTests {
+    private nonisolated static let decoration = RoomDecorationSnapshot(decoration: RoomDecoration([.garden]), ownedItems: [.garden])
+
     @Test("앱을 처음 켜면 소개를 보여 주고, 마치면 다시 보여 주지 않는다")
     func task_firstLaunch_showsIntroOnce() async {
         let introStore = InMemoryIntroStore()
@@ -13,6 +15,7 @@ struct RootFeatureTests {
             RootFeature()
         } withDependencies: {
             $0.introStore = introStore
+            $0.roomDecorationRepository = InMemoryRoomDecorationRepository(snapshot: Self.decoration)
             $0.personaRepository = InMemoryPersonaRepository(persona: nil)
         }
 
@@ -37,6 +40,7 @@ struct RootFeatureTests {
             RootFeature()
         } withDependencies: {
             $0.introStore = InMemoryIntroStore(hasSeenIntro: true)
+            $0.roomDecorationRepository = InMemoryRoomDecorationRepository(snapshot: Self.decoration)
             $0.personaRepository = InMemoryPersonaRepository(persona: nil)
         }
 
@@ -53,6 +57,7 @@ struct RootFeatureTests {
             RootFeature()
         } withDependencies: {
             $0.introStore = InMemoryIntroStore(hasSeenIntro: true)
+            $0.roomDecorationRepository = InMemoryRoomDecorationRepository(snapshot: Self.decoration)
             $0.personaRepository = InMemoryPersonaRepository(persona: nil, candidates: candidates)
         }
 
@@ -62,19 +67,20 @@ struct RootFeatureTests {
         }
     }
 
-    @Test("저장된 페르소나가 있으면 그 페르소나로 대화 화면을 연다")
+    @Test("저장된 페르소나가 있으면 그 페르소나와 꾸민 방으로 대화 화면을 연다")
     func task_withPersona_opensChat() async {
         let persona = PetPersona(name: "보리", ageMonths: 5)
         let store = TestStore(initialState: RootFeature.State()) {
             RootFeature()
         } withDependencies: {
             $0.introStore = InMemoryIntroStore(hasSeenIntro: true)
+            $0.roomDecorationRepository = InMemoryRoomDecorationRepository(snapshot: Self.decoration)
             $0.personaRepository = InMemoryPersonaRepository(persona: persona)
         }
 
         await store.send(.task)
         await store.receive(\.loaded) {
-            $0 = .chat(ChatFeature.State(persona: persona, catalog: .sample))
+            $0 = .main(MainFeature.State(persona: persona, catalog: .sample, decoration: Self.decoration))
         }
     }
 
@@ -84,6 +90,7 @@ struct RootFeatureTests {
             RootFeature()
         } withDependencies: {
             $0.introStore = InMemoryIntroStore(hasSeenIntro: true)
+            $0.roomDecorationRepository = InMemoryRoomDecorationRepository(snapshot: Self.decoration)
             $0.personaRepository = FailingPersonaRepository()
         }
 
@@ -101,7 +108,7 @@ struct RootFeatureTests {
         }
 
         await store.send(.onboarding(.delegate(.finished(persona, .sample)))) {
-            $0 = .chat(ChatFeature.State(persona: persona, catalog: .sample))
+            $0 = .main(MainFeature.State(persona: persona, catalog: .sample))
         }
     }
 }

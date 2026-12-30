@@ -33,9 +33,9 @@ public struct RootView: View {
                 PersonaOnboardingView(store: store)
             }
 
-        case .chat:
-            if let store = store.scope(state: \.chat, action: \.chat) {
-                ChatView(store: store)
+        case .main:
+            if let store = store.scope(state: \.main, action: \.main) {
+                MainView(store: store)
             }
         }
     }

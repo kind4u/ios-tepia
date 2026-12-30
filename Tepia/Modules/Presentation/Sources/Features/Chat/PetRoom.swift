@@ -8,14 +8,15 @@ struct PetRoom: View {
 
     let breedCode: String?
     let stage: LifeStage
-    var room: RoomTemplate = .study
     var time: TimeOfDay = .day
     var bowl: BowlLevel = .full
     /// 자리가 정해지기 전에는 nil이고, 방만 보여요.
     var placement: PetPlacement?
     var thought: String?
-    /// 불러오기 전에는 nil이고, 가구 없이 보여요.
+    /// 불러오기 전에는 nil이고, 가구 없이 기본 방만 보여요.
     var decoration: RoomDecoration?
+
+    private var room: RoomTemplate { decoration?.room ?? .study }
 
     var body: some View {
         GeometryReader { proxy in
@@ -124,14 +125,14 @@ struct PetRoom: View {
 
 #Preview("엎드리기") {
     PetRoom(
-        breedCode: "goldenRetriever", stage: .adult, room: .cozy, bowl: .empty,
+        breedCode: "goldenRetriever", stage: .adult, bowl: .empty,
         placement: PetPlacement(spot: .right, pose: .lie, isFlipped: true), thought: "🍖",
-        decoration: RoomDecoration([.sledSofa, .snowTable, .cloudRug, .shibaDoll])
+        decoration: RoomDecoration([.cozy, .sledSofa, .snowTable, .cloudRug, .shibaDoll])
     )
     .ignoresSafeArea()
 }
 
 #Preview("먹기") {
-    PetRoom(breedCode: "goldenRetriever", stage: .adult, room: .garden, placement: .eating)
+    PetRoom(breedCode: "goldenRetriever", stage: .adult, placement: .eating, decoration: RoomDecoration([.garden]))
         .ignoresSafeArea()
 }

@@ -46,11 +46,6 @@ struct WalkCalendarView: View {
             .onChange(of: scenePhase) {
                 if scenePhase == .active { store.send(.sceneBecameActive) }
             }
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("닫기") { store.send(.closeTapped) }
-                }
-            }
         }
     }
 

@@ -1,22 +1,27 @@
 public enum DecorationSlot: String, CaseIterable, Identifiable, Sendable {
-    case large, small, rug, toy
+    case room, large, small, rug, toy
 
     public var id: Self { self }
 
     public var label: String {
         switch self {
+        case .room: "방"
         case .large: "큰 가구"
-        case .small: "작은 소품"
+        case .small: "소품"
         case .rug: "러그"
-        case .toy: "간식·장난감"
+        case .toy: "장난감"
         }
     }
+
+    /// 방 배경은 늘 하나를 적용해야 해요.
+    public var canBeEmpty: Bool { self != .room }
 
     public var items: [DecorationItem] { DecorationItem.allCases.filter { $0.slot == self } }
 }
 
-/// 이름은 서버의 아이템 코드이자 `Furniture` 에셋 이름이에요.
+/// 이름은 서버의 아이템 코드이자 에셋 이름이에요. 방 배경은 `Rooms`, 나머지는 `Furniture` 폴더에 있어요.
 public enum DecorationItem: String, CaseIterable, Identifiable, Sendable {
+    case study, cozy, garden
     case desk, bookshelf, fabricSofa, leatherSofa, largePlant, monstera, sledSofa
     case plant, furHouse, tent, crate, waterDispenser, snowTable
     case ovalRug, stripedRug, checkRug, pawRug, boneRug, flowerRug, cloudRug
@@ -26,6 +31,7 @@ public enum DecorationItem: String, CaseIterable, Identifiable, Sendable {
 
     public var slot: DecorationSlot {
         switch self {
+        case .study, .cozy, .garden: .room
         case .desk, .bookshelf, .fabricSofa, .leatherSofa, .largePlant, .monstera, .sledSofa: .large
         case .plant, .furHouse, .tent, .crate, .waterDispenser, .snowTable: .small
         case .ovalRug, .stripedRug, .checkRug, .pawRug, .boneRug, .flowerRug, .cloudRug: .rug
@@ -46,6 +52,9 @@ public enum DecorationItem: String, CaseIterable, Identifiable, Sendable {
 
     public var label: String {
         switch self {
+        case .study: "서재"
+        case .cozy: "거실"
+        case .garden: "정원방"
         case .desk: "책상"
         case .bookshelf: "책장"
         case .fabricSofa: "패브릭 소파"
@@ -79,6 +88,9 @@ public enum DecorationItem: String, CaseIterable, Identifiable, Sendable {
 
 /// 자리마다 놓은 아이템이에요. 없는 자리는 비운 거예요.
 public struct RoomDecoration: Equatable, Sendable {
+    /// 한 번도 꾸미지 않은 방의 모습이에요.
+    public static let initial = RoomDecoration([.study, .desk, .plant])
+
     private var items: [DecorationSlot: DecorationItem] = [:]
 
     public init(_ items: [DecorationItem] = []) {
@@ -93,7 +105,7 @@ public struct RoomDecoration: Equatable, Sendable {
 }
 
 public struct RoomDecorationSnapshot: Equatable, Sendable {
-    /// 한 번도 꾸미지 않았으면 nil이고, 방마다 정해진 기본 모습을 보여 줘요.
+    /// 한 번도 꾸미지 않았으면 nil이고, `RoomDecoration.initial`을 보여 줘요.
     public var decoration: RoomDecoration?
     public var ownedItems: Set<DecorationItem>
 

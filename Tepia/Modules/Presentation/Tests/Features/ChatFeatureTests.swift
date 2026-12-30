@@ -9,27 +9,10 @@ import Testing
 @Suite("대화 화면")
 @MainActor
 struct ChatFeatureTests {
-    @Test("소개를 다시 보고 마치면 대화로 돌아온다")
-    func introReplay_dismissesWhenFinished() async {
-        let store = TestStore(initialState: ChatFeature.State(persona: .default, catalog: .sample)) {
-            ChatFeature()
-        }
-
-        await store.send(.introReplayTapped) {
-            $0.destination = .intro(IntroFeature.State())
-        }
-        await store.send(.destination(.presented(.intro(.skipTapped))))
-        await store.receive(\.destination.presented.intro.delegate.finished) {
-            $0.destination = nil
-        }
-    }
-
     @Test("앱을 켜면 자리를 잡고, 기분에 맞는 생각을 띄웠다가 지운다")
     func sceneBecameActive_placesPetAndThinks() async {
         let clock = TestClock()
-        var state = ChatFeature.State(persona: .default, catalog: .sample)
-        state.savedDecoration = RoomDecorationSnapshot()
-        let store = TestStore(initialState: state) {
+        let store = TestStore(initialState: ChatFeature.State(persona: .default, catalog: .sample)) {
             ChatFeature()
         } withDependencies: {
             $0.continuousClock = clock
@@ -48,36 +31,6 @@ struct ChatFeatureTests {
         await store.receive(\.thoughtExpired) {
             $0.thought = nil
         }
-    }
-
-    @Test("꾸민 적이 없으면 방의 기본 모습을, 꾸몄으면 저장한 모습을 보여 준다")
-    func decorationLoaded_showsSavedOrDefault() async {
-        let store = TestStore(initialState: ChatFeature.State(persona: .default, catalog: .sample)) { ChatFeature() }
-        #expect(store.state.decoration == nil)
-
-        await store.send(.decorationLoaded(.failure(ClaudeError.refused))) { $0.isDecorationUnavailable = true }
-        #expect(store.state.decoration == RoomTemplate.study.defaultDecoration)
-
-        await store.send(.decorationLoaded(.success(RoomDecorationSnapshot(decoration: RoomDecoration())))) {
-            $0.savedDecoration = RoomDecorationSnapshot(decoration: RoomDecoration())
-            $0.isDecorationUnavailable = false
-        }
-        #expect(store.state.decoration == RoomDecoration())
-    }
-
-    @Test("꾸미는 동안 고른 모습을 미리 보여 주고, 취소하면 되돌린다")
-    func roomDecoration_previewsDraft() async {
-        var state = ChatFeature.State(persona: .default, catalog: .sample)
-        state.savedDecoration = RoomDecorationSnapshot(ownedItems: [.bookshelf])
-        let store = TestStore(initialState: state) { ChatFeature() }
-        store.exhaustivity = .off
-
-        await store.send(.roomDecorationTapped)
-        await store.send(.destination(.presented(.roomDecoration(.itemTapped(.bookshelf)))))
-        #expect(store.state.decoration == RoomDecoration([.bookshelf, .plant]))
-
-        await store.send(.destination(.dismiss))
-        #expect(store.state.decoration == RoomTemplate.study.defaultDecoration)
     }
 
     @Test("밥그릇이 비면 배고픈 생각이 후보에 들어가고, 밥이 있으면 빠진다")
