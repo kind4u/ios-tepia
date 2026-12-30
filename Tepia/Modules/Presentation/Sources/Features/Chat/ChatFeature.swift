@@ -70,6 +70,8 @@ public struct ChatFeature: Sendable {
         var toy: DecorationItem?
         var input = ""
         var isSending = false
+        /// 메시지를 보내고 잠깐 뒤부터 답이 올 때까지 말하는 중으로 보여 줘요.
+        var isTyping = false
         var errorText: String?
         var situation: ChatSituation?
         /// 개발 도구에서 고른 시간대예요. nil이면 지금 시각을 따라요.
@@ -105,6 +107,7 @@ public struct ChatFeature: Sendable {
         case sceneBecameActive
         case sceneEnteredBackground
         case thoughtExpired
+        case typingStarted
         case segmentRevealed
         /// 새로 놓은 아이템이 있는 방으로 돌아왔어요.
         case roomChanged([DecorationItem])
@@ -134,10 +137,12 @@ public struct ChatFeature: Sendable {
     @Dependency(\.continuousClock) var clock
     @Dependency(\.withRandomNumberGenerator) var withRandomNumberGenerator
 
-    private enum CancelID { case thought, reveal }
+    private enum CancelID { case thought, reveal, typing }
 
     static let thoughtChance = 0.8
     static let thoughtDuration: Duration = .seconds(5)
+
+    static let typingDelay: Duration = .milliseconds(800)
 
     /// 앞 조각을 읽을 만큼 기다렸다가 다음 조각을 보여 줘요.
     static func revealDelay(after text: String) -> Duration {
@@ -190,6 +195,10 @@ public struct ChatFeature: Sendable {
                 state.thought = nil
                 return .none
 
+            case .typingStarted:
+                state.isTyping = true
+                return .none
+
             case .segmentRevealed:
                 guard let count = state.revealedCount, let total = state.messages.last?.segments.count else { return .none }
                 state.revealedCount = count + 1 < total ? count + 1 : nil
@@ -207,7 +216,11 @@ public struct ChatFeature: Sendable {
 
             case let .sendResponse(userMessageID, text, result):
                 state.isSending = false
-                return handle(result, userMessageID: userMessageID, text: text, state: &state)
+                state.isTyping = false
+                return .merge(
+                    .cancel(id: CancelID.typing),
+                    handle(result, userMessageID: userMessageID, text: text, state: &state)
+                )
 
             case .resetTapped:
                 return resetConversation(&state)
@@ -277,10 +290,19 @@ public struct ChatFeature: Sendable {
         // 화면이 잠깐 가려지면 띄우던 효과가 취소돼서, 남은 조각을 한 번에 보여 줘요.
         let revealed = revealAll(&state)
         guard !state.isSending, state.messages.isEmpty || gap != .soon,
-              let message = fixedMessage(topic: gap.rawValue, state: state)
+              let message = greeting(gap, state: state)
         else { return revealed }
         if !state.hasConversation { state.messages = [] }
         return append(message, to: &state)
+    }
+
+    /// 처음 만났을 때는 입양한 장소에 맞는 인사를 먼저 골라요.
+    private func greeting(_ gap: VisitGap, state: State) -> ChatMessage? {
+        if gap == .first, let source = state.persona.adoptionSourceCode,
+           let message = fixedMessage(topic: "\(gap.rawValue).\(source)", state: state) {
+            return message
+        }
+        return fixedMessage(topic: gap.rawValue, state: state)
     }
 
     private func react(to items: [DecorationItem], state: inout State) -> Effect<Action> {
@@ -358,7 +380,13 @@ public struct ChatFeature: Sendable {
         state.situation = situation
         state.isSending = true
 
-        return .merge(revealed, .run { send in
+        let typing = Effect<Action>.run { send in
+            try await clock.sleep(for: Self.typingDelay)
+            await send(.typingStarted)
+        }
+        .cancellable(id: CancelID.typing, cancelInFlight: true)
+
+        return .merge(revealed, typing, .run { send in
             chatActivityStore.setLastChatAt(sentAt)
             let result = await Result { try await chatRepository.send(text, history: history, situation: situation) }
             await send(.sendResponse(userMessageID: userMessage.id, text: text, result))

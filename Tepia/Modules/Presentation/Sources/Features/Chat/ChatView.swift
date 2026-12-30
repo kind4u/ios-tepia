@@ -126,8 +126,11 @@ struct ChatView: View {
                         MessageBubble(message: message, segments: store.state.visibleSegments(of: message))
                             .id(message.id)
                     }
-                    if store.isSending || store.revealedCount != nil {
+                    if store.isTyping || store.revealedCount != nil {
+                        // 새 조각이 떠오른 뒤에 그 아래에서 다시 나타나야 점이 튀어 내려가 보이지 않아요.
                         TypingBubble()
+                            .fadeUp(order: store.isTyping ? 0 : 4)
+                            .id(store.revealedCount)
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
                 }
@@ -234,22 +237,26 @@ private struct MessageBubble: View {
         VStack(alignment: isUser ? .trailing : .leading, spacing: 4) {
             VStack(alignment: isUser ? .trailing : .leading, spacing: 12) {
                 ForEach(segments) { segment in
-                    switch segment.kind {
-                    case .dialogue:
-                        dialogue(segment.text, hasTail: segment.id == lastDialogueID)
-                    case .narration:
-                        Text(segment.text)
-                            .font(.subheadline)
-                            .italic()
-                            .floorCaption()
-                            .padding(.horizontal, BubbleShape.tailWidth)
+                    Group {
+                        switch segment.kind {
+                        case .dialogue:
+                            dialogue(segment.text, hasTail: segment.id == lastDialogueID)
+                        case .narration:
+                            Text(segment.text)
+                                .font(.subheadline)
+                                .italic()
+                                .floorCaption()
+                                .padding(.horizontal, BubbleShape.tailWidth)
+                        }
                     }
+                    .fadeUp()
                 }
             }
             if let usage = message.usage, segments.count == message.segments.count {
                 Text(usage)
                     .font(.caption2)
                     .floorCaption()
+                    .fadeUp()
             }
         }
         .frame(maxWidth: .infinity, alignment: isUser ? .trailing : .leading)

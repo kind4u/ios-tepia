@@ -118,6 +118,27 @@ struct ChatFeatureTests {
         #expect(activity.lastChatAt() == now)
     }
 
+    @Test("보내고 잠깐 뒤에 말하는 중으로 바뀌고, 답이 오면 사라진다")
+    func send_showsTypingAfterDelay() async {
+        let clock = TestClock()
+        let (replies, reply) = AsyncStream.makeStream(of: Void.self)
+        let store = makeStore(input: "안녕", clock: clock) { _, _ in
+            for await _ in replies { break }
+            return .leakFallback
+        }
+        store.exhaustivity = .off
+
+        await store.send(.sendTapped)
+        #expect(!store.state.isTyping)
+        await clock.advance(by: ChatFeature.typingDelay)
+        await store.receive(\.typingStarted)
+        #expect(store.state.isTyping)
+
+        reply.yield()
+        await store.receive(\.sendResponse)
+        #expect(!store.state.isTyping)
+    }
+
     @Test("보내기에 실패하면, 사용자 메시지를 지우고 입력을 되돌려 오류를 보여 준다")
     func send_whenFailed_restoresInput() async {
         let store = makeStore(input: "안녕") { _, _ in throw ClaudeError.refused }
@@ -211,6 +232,7 @@ struct ChatFeatureTests {
         temperaments: [Temperament(
             code: "lively", label: "활발함", energy: 5, affection: 4, courage: 4, attitude: "", offTopicReply: "", cooldownReply: "",
             lines: VisitGap.allCases.map { FixedLine(topic: $0.rawValue, segments: greeting) }
+                + [FixedLine(topic: "greetingFirst.shelter", segments: [ReplySegment(id: UUID(81), kind: .dialogue, text: "shelter")])]
                 + ["room", "duck", "shibaDoll", "desk"].map { topic in
                     FixedLine(topic: topic, segments: [ReplySegment(id: UUID(80), kind: .dialogue, text: topic)])
                 }
@@ -221,11 +243,13 @@ struct ChatFeatureTests {
     private func makeQuietStore(
         messages: [ChatMessage] = [],
         address: Address? = nil,
+        source: String? = nil,
         activity: InMemoryChatActivityStore,
         clock: TestClock<Duration> = TestClock()
     ) -> TestStoreOf<ChatFeature> {
         var persona = PetPersona.default
         persona.address = address
+        persona.adoptionSourceCode = source
         var state = ChatFeature.State(persona: persona, catalog: Self.catalog, mood: PetMood(value: 80, absenceDelta: 0))
         state.messages = messages
         let store = TestStore(initialState: state) {
@@ -273,6 +297,17 @@ struct ChatFeatureTests {
         let store = makeQuietStore(activity: InMemoryChatActivityStore())
         await store.send(.sceneBecameActive)
         #expect(store.state.messages.first?.segments[1].text == "왔다!")
+        await store.skipInFlightEffects(strict: false)
+    }
+
+    @Test("처음 만났을 때만 입양한 장소에 맞게 인사하고, 맞는 문구가 없으면 기본 인사를 한다", arguments: [
+        ("shelter", nil, "shelter"), ("kennel", nil, "꼬리를 흔든다."), ("shelter", 1.0, "꼬리를 흔든다."),
+    ] as [(String, Double?, String)])
+    func greeting_dependsOnSource(source: String, hoursAgo: Double?, expected: String) async {
+        let activity = InMemoryChatActivityStore(lastVisitAt: hoursAgo.map { now - $0 * 3600 })
+        let store = makeQuietStore(source: source, activity: activity)
+        await store.send(.sceneBecameActive)
+        #expect(store.state.messages.first?.segments.first?.text == expected)
         await store.skipInFlightEffects(strict: false)
     }
 
@@ -337,6 +372,7 @@ struct ChatFeatureTests {
         input: String,
         temperamentCode: String? = nil,
         activity: ChatActivityStore = InMemoryChatActivityStore(),
+        clock: TestClock<Duration> = TestClock(),
         send: @escaping @Sendable ([ChatMessage], ChatSituation) async throws -> ChatOutcome
     ) -> TestStoreOf<ChatFeature> {
         var persona = PetPersona.default
@@ -349,6 +385,7 @@ struct ChatFeatureTests {
             $0.uuid = .incrementing
             $0.date.now = now
             $0.withRandomNumberGenerator = .notThinking
+            $0.continuousClock = clock
             $0.chatActivityStore = activity
             $0.chatRepository = RecordingChatRepository(onSend: send)
         }
