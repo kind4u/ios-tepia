@@ -60,6 +60,7 @@ public struct RootFeature: Sendable {
         case main(MainFeature.Action)
     }
 
+    @Dependency(\.chatActivityStore) var chatActivityStore
     @Dependency(\.introStore) var introStore
     @Dependency(\.personaRepository) var personaRepository
     @Dependency(\.roomDecorationRepository) var roomDecorationRepository
@@ -103,6 +104,7 @@ public struct RootFeature: Sendable {
                 return .none
 
             case .onboarding(.delegate(.finished(let persona, let catalog))):
+                chatActivityStore.reset()
                 state = .main(MainFeature.State(persona: persona, catalog: catalog))
                 return .none
 

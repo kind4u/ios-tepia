@@ -47,6 +47,7 @@ public struct Temperament: Equatable, Identifiable, Sendable {
     public let attitude: String
     public let offTopicReply: String
     public let cooldownReply: String
+    public let lines: [FixedLine]
 
     public var id: String { code }
 
@@ -58,7 +59,8 @@ public struct Temperament: Equatable, Identifiable, Sendable {
         courage: Int,
         attitude: String,
         offTopicReply: String,
-        cooldownReply: String
+        cooldownReply: String,
+        lines: [FixedLine] = []
     ) {
         self.code = code
         self.label = label
@@ -68,6 +70,7 @@ public struct Temperament: Equatable, Identifiable, Sendable {
         self.attitude = attitude
         self.offTopicReply = offTopicReply
         self.cooldownReply = cooldownReply
+        self.lines = lines
     }
 
     public func value(of stat: TemperamentStat) -> Int {

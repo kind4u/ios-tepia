@@ -27,8 +27,15 @@ enum PersonaCatalogDTO {
             courage: courage,
             attitude: attitude,
             offTopicReply: offTopicReply,
-            cooldownReply: cooldownReply
+            cooldownReply: cooldownReply,
+            lines: (json["lines"]?.arrayValue ?? []).compactMap(line)
         )
+    }
+
+    private static func line(_ json: JSONValue) -> FixedLine? {
+        let segments = (json["segments"]?.arrayValue ?? []).compactMap(ReplySegmentDTO.toDomain)
+        guard let topic = json["topic"]?.stringValue, !segments.isEmpty else { return nil }
+        return FixedLine(topic: topic, segments: segments)
     }
 
     private static func breed(_ json: JSONValue) -> Breed? {

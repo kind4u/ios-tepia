@@ -76,6 +76,7 @@ struct RoomDecorationFeatureTests {
         await store.send(.itemTapped(.garden))
         await store.send(.applyTapped) { $0.isSaving = true }
         await store.receive(\.saveResponse.success) { $0.isSaving = false }
+        await store.receive(\.delegate.applied, [.garden])
         #expect(store.state.applied == RoomDecoration([.garden, .desk, .plant]))
         #expect(!store.state.hasChanges)
     }

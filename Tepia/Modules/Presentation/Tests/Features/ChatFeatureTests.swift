@@ -16,6 +16,8 @@ struct ChatFeatureTests {
             ChatFeature()
         } withDependencies: {
             $0.continuousClock = clock
+            $0.date.now = now
+            $0.chatActivityStore = InMemoryChatActivityStore()
             $0.moodRepository = StubMoodRepository(mood: PetMood(value: 10, absenceDelta: -5))
             $0.withRandomNumberGenerator = .thinking
         }
@@ -49,16 +51,20 @@ struct ChatFeatureTests {
         var state = ChatFeature.State(persona: .default, catalog: .sample)
         state.placement = PetPlacement(spot: .left, pose: .lie, isFlipped: false)
         state.thought = "🥱"
+        let activity = InMemoryChatActivityStore()
         let store = TestStore(initialState: state) {
             ChatFeature()
         } withDependencies: {
             $0.withRandomNumberGenerator = .thinking
+            $0.date.now = now
+            $0.chatActivityStore = activity
         }
         store.exhaustivity = .off
 
         await store.send(.sceneEnteredBackground)
         #expect(store.state.placement?.spot == .back)
         #expect(store.state.thought == nil)
+        #expect(activity.lastVisitAt() == now)
     }
 
     @Test("먹는 자세를 고르면 그릇 앞으로 가고, 다른 자세를 고르면 쉬는 자리로 돌아온다")
@@ -193,6 +199,138 @@ struct ChatFeatureTests {
             $0.situation = nil
         }
         #expect(summarized.value == 1)
+    }
+
+    private nonisolated static let greeting = [
+        ReplySegment(id: UUID(90), kind: .narration, text: "꼬리를 흔든다."),
+        ReplySegment(id: UUID(91), kind: .dialogue, text: "{호칭} 왔다!"),
+        ReplySegment(id: UUID(92), kind: .dialogue, text: "놀자!"),
+    ]
+
+    private nonisolated static let catalog = PersonaCatalog(
+        temperaments: [Temperament(
+            code: "lively", label: "활발함", energy: 5, affection: 4, courage: 4, attitude: "", offTopicReply: "", cooldownReply: "",
+            lines: VisitGap.allCases.map { FixedLine(topic: $0.rawValue, segments: greeting) }
+                + ["room", "duck", "shibaDoll", "desk"].map { topic in
+                    FixedLine(topic: topic, segments: [ReplySegment(id: UUID(80), kind: .dialogue, text: topic)])
+                }
+        )],
+        breeds: [], adoptionSources: []
+    )!
+
+    private func makeQuietStore(
+        messages: [ChatMessage] = [],
+        address: Address? = nil,
+        activity: InMemoryChatActivityStore,
+        clock: TestClock<Duration> = TestClock()
+    ) -> TestStoreOf<ChatFeature> {
+        var persona = PetPersona.default
+        persona.address = address
+        var state = ChatFeature.State(persona: persona, catalog: Self.catalog, mood: PetMood(value: 80, absenceDelta: 0))
+        state.messages = messages
+        let store = TestStore(initialState: state) {
+            ChatFeature()
+        } withDependencies: {
+            $0.uuid = .incrementing
+            $0.date.now = now
+            $0.continuousClock = clock
+            $0.withRandomNumberGenerator = .notThinking
+            $0.chatActivityStore = activity
+            $0.moodRepository = StubMoodRepository(mood: PetMood(value: 80, absenceDelta: 0))
+            $0.chatRepository = RecordingChatRepository()
+        }
+        store.exhaustivity = .off
+        return store
+    }
+
+    @Test("앱을 켜면 테피가 먼저 반기고, 조각을 하나씩 보여 준다")
+    func greeting_revealsOneByOne() async throws {
+        let clock = TestClock()
+        let activity = InMemoryChatActivityStore()
+        let store = makeQuietStore(address: .mom, activity: activity, clock: clock)
+
+        await store.send(.sceneBecameActive)
+        let message = try #require(store.state.messages.first)
+        #expect(message.segments.map(\.text) == ["꼬리를 흔든다.", "엄마 왔다!", "놀자!"])
+        #expect(!message.isBlocked)
+        #expect(message.apiContent.stringValue?.contains("엄마 왔다!") == true)
+        #expect(activity.lastVisitAt() == now)
+        #expect(!store.state.hasConversation)
+        #expect(store.state.visibleSegments(of: message).count == 1)
+
+        await clock.advance(by: ChatFeature.revealDelay(after: "꼬리를 흔든다."))
+        await store.receive(\.segmentRevealed)
+        #expect(store.state.visibleSegments(of: message).count == 2)
+
+        await clock.advance(by: ChatFeature.revealDelay(after: "엄마 왔다!"))
+        await store.receive(\.segmentRevealed)
+        #expect(store.state.visibleSegments(of: message).count == 3)
+        #expect(store.state.revealedCount == nil)
+    }
+
+    @Test("호칭을 정하지 않았으면 빈칸 없이 빼고 말한다")
+    func greeting_withoutAddress() async {
+        let store = makeQuietStore(activity: InMemoryChatActivityStore())
+        await store.send(.sceneBecameActive)
+        #expect(store.state.messages.first?.segments[1].text == "왔다!")
+        await store.skipInFlightEffects(strict: false)
+    }
+
+    @Test("대화가 있으면 몇 시간 만에 돌아왔을 때만 이어서 반긴다", arguments: [(1.0, 1), (4.0, 2)])
+    func greeting_whenConversationExists(hours: Double, expected: Int) async {
+        let activity = InMemoryChatActivityStore(lastChatAt: now - 90_000, lastVisitAt: now - hours * 3600)
+        let store = makeQuietStore(messages: [ChatMessage(id: UUID(70), role: .user, text: "안녕")], activity: activity)
+        await store.send(.sceneBecameActive)
+        #expect(store.state.messages.count == expected)
+        await store.skipInFlightEffects(strict: false)
+    }
+
+    @Test("답하지 않은 인사는 쌓이지 않고 새 인사로 바뀐다")
+    func greeting_replacesUnanswered() async {
+        let activity = InMemoryChatActivityStore(lastVisitAt: now - 5 * 3600)
+        let store = makeQuietStore(messages: [ChatMessage(id: UUID(70), role: .assistant, text: "안녕")], activity: activity)
+        await store.send(.sceneBecameActive)
+        #expect(store.state.messages.count == 1)
+        #expect(store.state.messages.first?.id != UUID(70))
+        await store.skipInFlightEffects(strict: false)
+    }
+
+    @Test("얼마 만인지 구간을 나눈다", arguments: [
+        (2.9, VisitGap.soon), (3, .hours), (23.9, .hours), (24, .day), (47.9, .day), (48, .days),
+    ])
+    func visitGap(hours: Double, expected: VisitGap) {
+        #expect(VisitGap(since: now - hours * 3600, now: now) == expected)
+        #expect(VisitGap(since: nil, now: now) == .first)
+    }
+
+    @Test("처음 놓은 아이템은 전용, 장난감 순으로 하나만 말하고, 다시 놓으면 생각만 띄운다")
+    func roomChanged_reactsOnce() async {
+        let activity = InMemoryChatActivityStore()
+        let store = makeQuietStore(activity: activity)
+
+        await store.send(.roomChanged([.garden, .desk, .shibaDoll]))
+        #expect(store.state.messages.last?.segments.first?.text == "shibaDoll")
+        await store.send(.roomChanged([.garden, .desk]))
+        #expect(store.state.messages.last?.segments.first?.text == "desk")
+        await store.send(.roomChanged([.garden]))
+        #expect(store.state.messages.last?.segments.first?.text == "room")
+        #expect(activity.reactedItems() == [.shibaDoll, .desk, .garden])
+
+        await store.send(.roomChanged([.desk, .shibaDoll]))
+        #expect(store.state.messages.count == 3)
+        #expect(store.state.thought == "🎾")
+        await store.skipInFlightEffects(strict: false)
+    }
+
+    @Test("조각을 보여 주는 중에 말을 걸면 남은 조각을 바로 다 보여 준다")
+    func send_whileRevealing_showsAll() async {
+        let store = makeQuietStore(activity: InMemoryChatActivityStore())
+        await store.send(.sceneBecameActive)
+        #expect(store.state.revealedCount == 1)
+        await store.send(.binding(.set(\.input, "안녕")))
+        await store.send(.sendTapped)
+        #expect(store.state.revealedCount == nil)
+        await store.skipInFlightEffects(strict: false)
     }
 
     private func makeStore(

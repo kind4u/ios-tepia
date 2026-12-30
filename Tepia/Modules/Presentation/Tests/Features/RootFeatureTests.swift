@@ -103,13 +103,19 @@ struct RootFeatureTests {
     @Test("온보딩에서 저장을 마치면, 저장된 페르소나로 대화 화면을 연다")
     func onboardingFinished_opensChat() async {
         let persona = PetPersona(name: "보리", ageMonths: 5)
+        let activity = InMemoryChatActivityStore(lastChatAt: .distantPast, lastVisitAt: .distantPast, reactedItems: [.duck])
         let store = TestStore(initialState: .onboarding(PersonaOnboardingFeature.State(catalog: .sample))) {
             RootFeature()
+        } withDependencies: {
+            $0.chatActivityStore = activity
         }
 
         await store.send(.onboarding(.delegate(.finished(persona, .sample)))) {
             $0 = .main(MainFeature.State(persona: persona, catalog: .sample))
         }
+        #expect(activity.lastChatAt() == nil)
+        #expect(activity.lastVisitAt() == nil)
+        #expect(activity.reactedItems().isEmpty)
     }
 }
 

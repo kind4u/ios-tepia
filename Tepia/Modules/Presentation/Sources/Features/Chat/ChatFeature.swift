@@ -1,4 +1,5 @@
 import ComposableArchitecture
+import Core
 import DesignSystem
 import Domain
 import Foundation
@@ -63,6 +64,10 @@ public struct ChatFeature: Sendable {
         let catalog: PersonaCatalog
         var mood: PetMood?
         var messages: [ChatMessage] = []
+        /// 마지막 메시지의 조각을 하나씩 보여 주는 동안, 지금까지 보여 준 개수예요. 다 보여 줬으면 nil이에요.
+        var revealedCount: Int?
+        /// 지금 방에 놓인 장난감이에요.
+        var toy: DecorationItem?
         var input = ""
         var isSending = false
         var errorText: String?
@@ -82,6 +87,14 @@ public struct ChatFeature: Sendable {
 
         var temperament: Temperament { catalog.temperament(for: persona) }
 
+        /// 테피가 먼저 말을 걸기만 한 것은 아직 대화가 아니에요.
+        var hasConversation: Bool { messages.contains { $0.role == .user } }
+
+        func visibleSegments(of message: ChatMessage) -> [ReplySegment] {
+            guard let revealedCount, message.id == messages.last?.id else { return message.segments }
+            return Array(message.segments.prefix(revealedCount))
+        }
+
         var canSend: Bool {
             !isSending && !input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         }
@@ -92,6 +105,9 @@ public struct ChatFeature: Sendable {
         case sceneBecameActive
         case sceneEnteredBackground
         case thoughtExpired
+        case segmentRevealed
+        /// 새로 놓은 아이템이 있는 방으로 돌아왔어요.
+        case roomChanged([DecorationItem])
         case moodVisited(PetMood)
         case personaRefreshed(PetPersona)
         case sendTapped
@@ -118,10 +134,15 @@ public struct ChatFeature: Sendable {
     @Dependency(\.continuousClock) var clock
     @Dependency(\.withRandomNumberGenerator) var withRandomNumberGenerator
 
-    private enum CancelID { case thought }
+    private enum CancelID { case thought, reveal }
 
     static let thoughtChance = 0.8
     static let thoughtDuration: Duration = .seconds(5)
+
+    /// 앞 조각을 읽을 만큼 기다렸다가 다음 조각을 보여 줘요.
+    static func revealDelay(after text: String) -> Duration {
+        .milliseconds(min(max(500 + text.count * 50, 900), 2200))
+    }
 
     public init() {}
 
@@ -134,8 +155,10 @@ public struct ChatFeature: Sendable {
 
             case .sceneBecameActive:
                 if state.placement == nil { movePet(&state) }
+                let greeting = greet(&state)
                 let hasGrown = state.persona.nextGrowthAt.map { $0 <= now } ?? false
                 return .merge(
+                    greeting,
                     .run { send in
                         do {
                             await send(.moodVisited(try await moodRepository.visit()))
@@ -156,7 +179,8 @@ public struct ChatFeature: Sendable {
                 // 화면이 안 보이는 동안 옮겨야 돌아왔을 때 순간이동하는 모습이 보이지 않아요.
                 movePet(&state)
                 state.thought = nil
-                return .cancel(id: CancelID.thought)
+                chatActivityStore.setLastVisitAt(now)
+                return .merge(.cancel(id: CancelID.thought), revealAll(&state))
 
             case .moodVisited(let mood):
                 state.mood = mood
@@ -165,6 +189,14 @@ public struct ChatFeature: Sendable {
             case .thoughtExpired:
                 state.thought = nil
                 return .none
+
+            case .segmentRevealed:
+                guard let count = state.revealedCount, let total = state.messages.last?.segments.count else { return .none }
+                state.revealedCount = count + 1 < total ? count + 1 : nil
+                return .none
+
+            case .roomChanged(let items):
+                return react(to: items, state: &state)
 
             case .personaRefreshed(let persona):
                 state.persona = persona
@@ -224,8 +256,12 @@ public struct ChatFeature: Sendable {
 
     private func think(_ state: inout State) -> Effect<Action> {
         guard let mood = state.mood else { return .none }
-        let candidates = PetThought.candidates(mood: mood, bowl: state.bowl)
-        state.thought = withRandomNumberGenerator { candidates.randomElement(using: &$0) }
+        let candidates = PetThought.candidates(mood: mood, bowl: state.bowl, toy: state.toy)
+        return show(withRandomNumberGenerator { candidates.randomElement(using: &$0) }, state: &state)
+    }
+
+    private func show(_ thought: String?, state: inout State) -> Effect<Action> {
+        state.thought = thought
         return .run { send in
             try await clock.sleep(for: Self.thoughtDuration)
             await send(.thoughtExpired)
@@ -233,16 +269,76 @@ public struct ChatFeature: Sendable {
         .cancellable(id: CancelID.thought, cancelInFlight: true)
     }
 
+    /// 대화가 없으면 늘 먼저 반기고, 있으면 몇 시간 만에 돌아왔을 때만 이어서 반겨요.
+    private func greet(_ state: inout State) -> Effect<Action> {
+        let last = [chatActivityStore.lastChatAt(), chatActivityStore.lastVisitAt()].compactMap(\.self).max()
+        chatActivityStore.setLastVisitAt(now)
+        let gap = VisitGap(since: last, now: now)
+        // 화면이 잠깐 가려지면 띄우던 효과가 취소돼서, 남은 조각을 한 번에 보여 줘요.
+        let revealed = revealAll(&state)
+        guard !state.isSending, state.messages.isEmpty || gap != .soon,
+              let message = fixedMessage(topic: gap.rawValue, state: state)
+        else { return revealed }
+        if !state.hasConversation { state.messages = [] }
+        return append(message, to: &state)
+    }
+
+    private func react(to items: [DecorationItem], state: inout State) -> Effect<Action> {
+        let reacted = chatActivityStore.reactedItems()
+        let order: [DecorationSlot] = [.toy, .small, .large, .rug, .room]
+        let sorted = order.flatMap { slot in items.filter { $0.slot == slot } }
+        let fresh = sorted.filter { !reacted.contains($0) }
+        guard let item = fresh.first(where: { $0.requiredBreedCode != nil }) ?? fresh.first,
+              let message = fixedMessage(topic: item.slot == .room ? "room" : item.rawValue, state: state)
+        else { return sorted.first.map { show(PetThought.about($0), state: &state) } ?? .none }
+        chatActivityStore.addReactedItem(item)
+        return append(message, to: &state)
+    }
+
+    /// 서버와 Claude가 테피의 지난 답과 똑같이 읽도록, 답변 형식 그대로 담아 보내요.
+    private func fixedMessage(topic: String, state: State) -> ChatMessage? {
+        let lines = state.temperament.lines.filter { $0.topic == topic }
+        guard let line = withRandomNumberGenerator({ lines.randomElement(using: &$0) }) else { return nil }
+        let address = state.persona.address.map { "\($0.label) " } ?? ""
+        let segments = line.segments.map {
+            ReplySegment(id: uuid(), kind: $0.kind, text: $0.text.replacingOccurrences(of: "{호칭} ", with: address))
+        }
+        let content = JSONValue.object([
+            "segments": .array(segments.map { .object(["type": .string($0.kind.rawValue), "text": .string($0.text)]) }),
+            "told_stories": .array([]),
+        ])
+        return ChatMessage(id: uuid(), role: .assistant, segments: segments, apiContent: .string(content.compactPrinted))
+    }
+
+    private func append(_ message: ChatMessage, to state: inout State) -> Effect<Action> {
+        state.messages.append(message)
+        guard message.segments.count > 1 else { return revealAll(&state) }
+        state.revealedCount = 1
+        return .run { send in
+            for segment in message.segments.dropLast() {
+                try await clock.sleep(for: Self.revealDelay(after: segment.text))
+                await send(.segmentRevealed)
+            }
+        }
+        .cancellable(id: CancelID.reveal, cancelInFlight: true)
+    }
+
+    private func revealAll(_ state: inout State) -> Effect<Action> {
+        state.revealedCount = nil
+        return .cancel(id: CancelID.reveal)
+    }
+
     /// 첫 메시지를 입력하는 동안 방금 대화의 요약이 끝나도록 미리 요청. 실패하면 첫 메시지에서 서버가 다시 요약
     private func resetConversation(_ state: inout State) -> Effect<Action> {
-        let hadMessages = !state.messages.isEmpty
+        let hadConversation = state.hasConversation
+        let revealed = revealAll(&state)
         state.messages = []
         state.errorText = nil
         state.situation = nil
-        guard hadMessages else { return .none }
-        return .run { _ in
+        guard hadConversation else { return revealed }
+        return .merge(revealed, .run { _ in
             _ = try? await chatRepository.summarizeConversations()
-        }
+        })
     }
 
     private func send(_ state: inout State) -> Effect<Action> {
@@ -251,6 +347,7 @@ public struct ChatFeature: Sendable {
 
         state.input = ""
         state.errorText = nil
+        let revealed = revealAll(&state)
 
         let userMessage = ChatMessage(id: uuid(), role: .user, text: text)
         let history = state.messages.filter { !$0.isBlocked }
@@ -261,11 +358,11 @@ public struct ChatFeature: Sendable {
         state.situation = situation
         state.isSending = true
 
-        return .run { send in
+        return .merge(revealed, .run { send in
             chatActivityStore.setLastChatAt(sentAt)
             let result = await Result { try await chatRepository.send(text, history: history, situation: situation) }
             await send(.sendResponse(userMessageID: userMessage.id, text: text, result))
-        }
+        })
     }
 
     private func handle(
@@ -300,24 +397,24 @@ public struct ChatFeature: Sendable {
             if let newMood {
                 state.mood = PetMood(value: newMood, absenceDelta: 0)
             }
-            state.messages.append(ChatMessage(
+            let reveal = append(ChatMessage(
                 id: uuid(),
                 role: .assistant,
                 segments: reply.segments,
                 apiContent: reply.content,
                 usage: "입력 \(reply.inputTokens)(캐시 \(reply.cachedInputTokens)) · 출력 \(reply.outputTokens) 토큰" + (watched ? " · 출력 검사함" : "")
-            ))
-            return newMood == nil ? .none : thinkSometimes(&state)
+            ), to: &state)
+            return newMood == nil ? reveal : .merge(reveal, thinkSometimes(&state))
         case .deflected(let segments):
             markBlocked()
-            state.messages.append(ChatMessage(
+            return append(ChatMessage(
                 id: uuid(),
                 role: .assistant,
                 segments: segments,
                 apiContent: .string(segments.map(\.text).joined(separator: "\n")),
                 usage: "주제 밖 질문이라 모르는 척 답하도록 했어요",
                 isBlocked: true
-            ))
+            ), to: &state)
         case .offTopicFallback(let leaked):
             markBlocked()
             appendFixedReply(

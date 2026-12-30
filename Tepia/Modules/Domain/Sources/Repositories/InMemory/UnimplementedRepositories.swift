@@ -61,6 +61,28 @@ public struct UnimplementedChatActivityStore: ChatActivityStore {
     public func setLastChatAt(_ date: Date) {
         reportIssue("Unimplemented: ChatActivityStore.setLastChatAt")
     }
+
+    public func lastVisitAt() -> Date? {
+        reportIssue("Unimplemented: ChatActivityStore.lastVisitAt")
+        return nil
+    }
+
+    public func setLastVisitAt(_ date: Date) {
+        reportIssue("Unimplemented: ChatActivityStore.setLastVisitAt")
+    }
+
+    public func reactedItems() -> Set<DecorationItem> {
+        reportIssue("Unimplemented: ChatActivityStore.reactedItems")
+        return []
+    }
+
+    public func addReactedItem(_ item: DecorationItem) {
+        reportIssue("Unimplemented: ChatActivityStore.addReactedItem")
+    }
+
+    public func reset() {
+        reportIssue("Unimplemented: ChatActivityStore.reset")
+    }
 }
 
 public struct UnimplementedIntroStore: IntroStore {

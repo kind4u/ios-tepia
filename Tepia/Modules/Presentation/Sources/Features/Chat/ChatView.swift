@@ -94,7 +94,7 @@ struct ChatView: View {
             headerButton("프로필 편집", systemImage: "pencil") { presentSheet(.profileEditTapped) }
                 .disabled(store.isSending)
             headerButton("새 대화", systemImage: "arrow.counterclockwise") { store.send(.resetTapped) }
-                .disabled(store.isSending || store.messages.isEmpty)
+                .disabled(store.isSending || !store.hasConversation)
         }
         .padding(.horizontal, 12)
         .padding(.top, 4)
@@ -123,10 +123,10 @@ struct ChatView: View {
                             .padding(.top, 24)
                     }
                     ForEach(store.messages) { message in
-                        MessageBubble(message: message)
+                        MessageBubble(message: message, segments: store.state.visibleSegments(of: message))
                             .id(message.id)
                     }
-                    if store.isSending {
+                    if store.isSending || store.revealedCount != nil {
                         TypingBubble()
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
@@ -222,17 +222,18 @@ struct ChatView: View {
 
 private struct MessageBubble: View {
     let message: ChatMessage
+    let segments: [ReplySegment]
 
     private var isUser: Bool { message.role == .user }
 
     private var lastDialogueID: ReplySegment.ID? {
-        message.segments.last { $0.kind == .dialogue }?.id
+        segments.last { $0.kind == .dialogue }?.id
     }
 
     var body: some View {
         VStack(alignment: isUser ? .trailing : .leading, spacing: 4) {
             VStack(alignment: isUser ? .trailing : .leading, spacing: 12) {
-                ForEach(message.segments) { segment in
+                ForEach(segments) { segment in
                     switch segment.kind {
                     case .dialogue:
                         dialogue(segment.text, hasTail: segment.id == lastDialogueID)
@@ -245,7 +246,7 @@ private struct MessageBubble: View {
                     }
                 }
             }
-            if let usage = message.usage {
+            if let usage = message.usage, segments.count == message.segments.count {
                 Text(usage)
                     .font(.caption2)
                     .floorCaption()

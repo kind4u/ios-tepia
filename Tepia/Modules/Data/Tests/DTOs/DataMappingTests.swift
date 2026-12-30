@@ -67,6 +67,13 @@ struct DataMappingTests {
                         "energy": .int(5), "affection": .int(4), "courage": .int(4),
                         "attitude": .string("신나"), "speech": .string("느낌표"),
                         "offTopicReply": .string("놀자!"), "cooldownReply": .string("졸려"),
+                        "lines": .array([
+                            .object(["topic": .string("duck"), "segments": .array([
+                                .object(["type": .string("narration"), "text": .string("꼬리를 흔든다.")]),
+                                .object(["type": .string("dialogue"), "text": .string("오리다!!")]),
+                            ])]),
+                            .object(["topic": .string("empty"), "segments": .array([])]),
+                        ]),
                     ]),
                     .object(["code": .string("broken")]),
                 ]),
@@ -97,6 +104,8 @@ struct DataMappingTests {
         #expect(snapshot.persona == nil)
         #expect(snapshot.catalog.temperaments.map(\.code) == ["lively"])
         #expect(snapshot.catalog.temperaments.first?.energy == 5)
+        #expect(snapshot.catalog.temperaments.first?.lines.map(\.topic) == ["duck"])
+        #expect(snapshot.catalog.temperaments.first?.lines.first?.segments.map(\.kind) == [.narration, .dialogue])
         #expect(snapshot.catalog.breeds == [Breed(code: "shiba", label: "시바이누", size: .medium, isRare: true)])
         #expect(snapshot.catalog.adoptionSources.first?.ageRange == 12...24)
         #expect(snapshot.candidates == [

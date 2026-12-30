@@ -52,10 +52,20 @@ enum MoodFeeling: Equatable {
 
 enum PetThought {
     static let hungry = ["🍖", "🥣", "🤤"]
-    static let everyday = ["🎾", "💤", "🐾"]
+    static let everyday = ["💤", "🐾"]
 
-    static func candidates(mood: PetMood, bowl: BowlLevel) -> [String] {
+    /// 없는 장난감을 떠올리지 않도록, 지금 놓인 장난감만 후보에 넣어요.
+    static func candidates(mood: PetMood, bowl: BowlLevel, toy: DecorationItem? = nil) -> [String] {
         let feelings = MoodFeeling(mood: mood).thoughts
-        return bowl == .empty ? hungry + feelings : feelings + everyday
+        return bowl == .empty ? hungry + feelings : feelings + everyday + (toy.map { [about($0)] } ?? [])
+    }
+
+    static func about(_ item: DecorationItem) -> String {
+        switch item {
+        case .dentalChew: "🦴"
+        case .cookiePlate: "🍪"
+        case .tennisBall, .rope, .duck, .noseWork, .shibaDoll: "🎾"
+        default: "✨"
+        }
     }
 }

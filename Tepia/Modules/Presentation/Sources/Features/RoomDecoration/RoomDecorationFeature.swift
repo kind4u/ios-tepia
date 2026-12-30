@@ -69,6 +69,13 @@ public struct RoomDecorationFeature: Sendable {
         case revertTapped
         case applyTapped
         case saveResponse(Result<RoomDecorationSnapshot, any Error>)
+        case delegate(Delegate)
+
+        @CasePathable
+        public enum Delegate: Equatable {
+            /// 전에 없던 아이템이에요. 비우기만 했으면 비어 있어요.
+            case applied(newItems: [DecorationItem])
+        }
     }
 
     private enum CancelID { case load }
@@ -123,14 +130,19 @@ public struct RoomDecorationFeature: Sendable {
                 }
 
             case .saveResponse(.success(let snapshot)):
+                let previous = state.applied
                 state.isSaving = false
                 state.saved = snapshot
                 state.discardDraft()
-                return .none
+                let newItems = DecorationSlot.allCases.compactMap { state.applied?[$0] }.filter { previous?[$0.slot] != $0 }
+                return .send(.delegate(.applied(newItems: newItems)))
 
             case .saveResponse(.failure):
                 state.isSaving = false
                 state.saveError = "적용하지 못했어요. 잠시 후 다시 시도해 주세요."
+                return .none
+
+            case .delegate:
                 return .none
             }
         }

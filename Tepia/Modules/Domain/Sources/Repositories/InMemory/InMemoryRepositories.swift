@@ -110,19 +110,31 @@ public struct InMemoryChatRepository: ChatRepository {
 }
 
 public final class InMemoryChatActivityStore: ChatActivityStore {
-    private let date: Mutex<Date?>
-
-    public init(lastChatAt: Date? = nil) {
-        date = Mutex(lastChatAt)
+    private struct Record {
+        var lastChatAt: Date?
+        var lastVisitAt: Date?
+        var reactedItems: Set<DecorationItem> = []
     }
 
-    public func lastChatAt() -> Date? {
-        date.withLock { $0 }
+    private let record: Mutex<Record>
+
+    public init(lastChatAt: Date? = nil, lastVisitAt: Date? = nil, reactedItems: Set<DecorationItem> = []) {
+        record = Mutex(Record(lastChatAt: lastChatAt, lastVisitAt: lastVisitAt, reactedItems: reactedItems))
     }
 
-    public func setLastChatAt(_ date: Date) {
-        self.date.withLock { $0 = date }
-    }
+    public func lastChatAt() -> Date? { record.withLock { $0.lastChatAt } }
+
+    public func setLastChatAt(_ date: Date) { record.withLock { $0.lastChatAt = date } }
+
+    public func lastVisitAt() -> Date? { record.withLock { $0.lastVisitAt } }
+
+    public func setLastVisitAt(_ date: Date) { record.withLock { $0.lastVisitAt = date } }
+
+    public func reactedItems() -> Set<DecorationItem> { record.withLock { $0.reactedItems } }
+
+    public func addReactedItem(_ item: DecorationItem) { record.withLock { _ = $0.reactedItems.insert(item) } }
+
+    public func reset() { record.withLock { $0 = Record() } }
 }
 
 public final class InMemoryIntroStore: IntroStore {
