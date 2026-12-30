@@ -16,6 +16,9 @@ struct MainView: View {
             Tab("꾸미기", systemImage: "sofa.fill", value: MainFeature.Tab.decoration) {
                 RoomDecorationView(store: store.scope(state: \.decoration, action: \.decoration))
             }
+            Tab("테피", systemImage: "pawprint.fill", value: MainFeature.Tab.pet) {
+                PetView(store: store.scope(state: \.pet, action: \.pet), mood: store.chat.mood)
+            }
             Tab("계정", systemImage: "person.crop.circle", value: MainFeature.Tab.account) {
                 AccountView(store: store)
             }

@@ -13,6 +13,8 @@ public struct PetPersona: Equatable, Sendable {
     public var temperamentCode: String?
     public var breedCode: String?
     public var adoptionSourceCode: String?
+    /// 처음 만난 시각이에요. 0개월부터 다시 키워도 바뀌지 않아요.
+    public var metAt: Date?
     public var address: Address?
     public var favorites: Set<Favorite> = []
     public var fears: Set<Fear> = []
@@ -30,6 +32,13 @@ public struct PetPersona: Equatable, Sendable {
     }
 
     public var ageDescription: String { LifeStage.ageDescription(ageMonths) }
+
+    /// 만난 날을 1일째로 세요.
+    public func daysTogether(now: Date, calendar: Calendar = .current) -> Int? {
+        guard let metAt else { return nil }
+        let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: metAt), to: calendar.startOfDay(for: now)).day ?? 0
+        return max(0, days) + 1
+    }
 }
 
 /// 나이는 몸과 경험만 정해요. 태도와 말투는 Temperament가 맡아요.

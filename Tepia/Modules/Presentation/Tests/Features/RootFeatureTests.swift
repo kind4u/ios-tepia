@@ -125,6 +125,7 @@ private struct FailingPersonaRepository: PersonaRepository {
     func load() async throws -> PersonaSnapshot { throw Failure() }
 
     func save(_ persona: PetPersona) async throws -> PetPersona { throw Failure() }
+    func loadMetBreeds() async throws -> [MetBreed] { throw Failure() }
 
     func drawCandidates(source: String) async throws -> [AdoptionCandidate] { throw Failure() }
 

@@ -7,13 +7,7 @@ struct MoodGauge: View {
 
     private var value: Int { mood?.value ?? 0 }
 
-    private var color: Color {
-        switch value {
-        case ...20: .red
-        case ...50: .yellow
-        default: .green
-        }
-    }
+    private var color: Color { PetMood.tint(for: value) }
 
     var body: some View {
         GlassEffectContainer {
@@ -48,6 +42,16 @@ struct MoodGauge: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(title == "기분" ? title : "\(title), 기분")
         .accessibilityValue(mood.map { "\($0.value)점" } ?? "불러오는 중")
+    }
+}
+
+extension PetMood {
+    static func tint(for value: Int) -> Color {
+        switch value {
+        case ...20: .red
+        case ...50: .yellow
+        default: .green
+        }
     }
 }
 

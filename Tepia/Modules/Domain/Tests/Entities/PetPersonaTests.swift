@@ -42,4 +42,16 @@ struct PetPersonaTests {
         #expect(PetPersona(name: "초코", ageMonths: 24).ageDescription == "2살")
         #expect(PetPersona(name: "초코", ageMonths: 27).ageDescription == "2살 3개월")
     }
+
+    @Test("만난 날을 1일째로 세고, 자정이 지나면 하루가 늘어난다")
+    func daysTogether() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try #require(TimeZone(identifier: "Asia/Seoul"))
+        let metAt = try #require(calendar.date(from: DateComponents(year: 2026, month: 12, day: 18, hour: 23)))
+        var persona = PetPersona(name: "초코", ageMonths: 3)
+        #expect(persona.daysTogether(now: metAt, calendar: calendar) == nil)
+        persona.metAt = metAt
+        #expect(persona.daysTogether(now: metAt, calendar: calendar) == 1)
+        #expect(persona.daysTogether(now: metAt.addingTimeInterval(2 * 3600), calendar: calendar) == 2)
+    }
 }

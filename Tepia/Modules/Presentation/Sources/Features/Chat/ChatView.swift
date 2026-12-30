@@ -82,17 +82,12 @@ struct ChatView: View {
                 .onTapGesture { isInputFocused = false }
         }
         .animation(.easeOut(duration: 0.25), value: isInputFocused)
-        .sheet(item: $store.scope(state: \.destination?.profileEditor, action: \.destination.profileEditor)) { store in
-            ProfileEditorView(store: store)
-        }
     }
 
     private var header: some View {
         HStack(spacing: 8) {
             MoodGauge(mood: store.mood, title: store.persona.safeName)
                 .background(.regularMaterial, in: .capsule)
-            headerButton("프로필 편집", systemImage: "pencil") { presentSheet(.profileEditTapped) }
-                .disabled(store.isSending)
             headerButton("새 대화", systemImage: "arrow.counterclockwise") { store.send(.resetTapped) }
                 .disabled(store.isSending || !store.hasConversation)
         }
@@ -215,11 +210,6 @@ struct ChatView: View {
         withAnimation {
             proxy.scrollTo(Self.listID, anchor: .bottom)
         }
-    }
-
-    private func presentSheet(_ action: ChatFeature.Action) {
-        isInputFocused = false
-        store.send(action)
     }
 }
 

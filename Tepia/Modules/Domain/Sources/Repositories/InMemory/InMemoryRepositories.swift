@@ -6,10 +6,12 @@ import Synchronization
 public final class InMemoryPersonaRepository: PersonaRepository {
     private let stored: Mutex<PetPersona?>
     private let candidates: Mutex<[AdoptionCandidate]>
+    private let metBreeds: [MetBreed]
     private let catalog: PersonaCatalog
 
-    public init(persona: PetPersona? = .default, catalog: PersonaCatalog = .sample, candidates: [AdoptionCandidate] = []) {
+    public init(persona: PetPersona? = .default, catalog: PersonaCatalog = .sample, candidates: [AdoptionCandidate] = [], metBreeds: [MetBreed] = []) {
         stored = Mutex(persona)
+        self.metBreeds = metBreeds
         self.candidates = Mutex(candidates)
         self.catalog = catalog
     }
@@ -23,6 +25,8 @@ public final class InMemoryPersonaRepository: PersonaRepository {
         stored.withLock { $0 = persona }
         return persona
     }
+
+    public func loadMetBreeds() async throws -> [MetBreed] { metBreeds }
 
     public func drawCandidates(source: String) async throws -> [AdoptionCandidate] {
         let catalog = catalog

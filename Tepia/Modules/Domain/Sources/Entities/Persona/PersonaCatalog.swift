@@ -1,3 +1,5 @@
+import Foundation
+
 /// 성격·견종·입양 장소 목록이에요. 원본은 서버 DB이고, 앱은 persona 함수로 받아서 씁니다.
 public struct PersonaCatalog: Equatable, Sendable {
     public let temperaments: [Temperament]
@@ -116,6 +118,17 @@ public struct Breed: Equatable, Identifiable, Sendable {
         self.label = label
         self.size = size
         self.isRare = isRare
+    }
+}
+
+/// 입양한 적이 있어서 도감에 남은 견종이에요.
+public struct MetBreed: Equatable, Sendable {
+    public let code: String
+    public let firstMetAt: Date
+
+    public init(code: String, firstMetAt: Date) {
+        self.code = code
+        self.firstMetAt = firstMetAt
     }
 }
 

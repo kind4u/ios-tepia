@@ -20,6 +20,7 @@ struct DataMappingTests {
         let json: JSONValue = .object([
             "name": .string("보리"), "ageMonths": .int(27), "nextGrowthAt": .string("2026-12-20T12:00:00.000Z"),
             "temperament": .string("shy"), "breed": .string("maltese"), "adoptionSource": .string("petShop"),
+            "metAt": .string("2026-12-18T03:04:05.123456+00:00"),
             "address": .string("mom"), "favorites": .array([.string("walk")]), "fears": .array([]),
         ])
 
@@ -27,6 +28,7 @@ struct DataMappingTests {
 
         #expect(persona.ageMonths == 27)
         #expect(persona.nextGrowthAt == Date(timeIntervalSince1970: 1_797_768_000))
+        #expect(abs(try #require(persona.metAt).timeIntervalSince1970 - 1_797_563_045.123) < 0.01)
         #expect(persona.breedCode == "maltese")
         #expect(persona.adoptionSourceCode == "petShop")
         #expect(persona.favorites == [.walk])
@@ -44,6 +46,21 @@ struct DataMappingTests {
 
         #expect(Set(body.keys) == ["name", "address", "favorites", "fears"])
         #expect(body["favorites"] == .array([.string("walk"), .string("ball")]))
+    }
+
+    @Test("만난 견종을 읽고, 목록이 없는 응답은 실패로 본다")
+    func metBreeds_readsList() async throws {
+        let response: JSONValue = .object(["metBreeds": .array([
+            .object(["breed": .string("shiba"), "firstMetAt": .string("2026-12-20T12:00:00+00:00")]),
+            .object(["breed": .string("broken")]),
+        ])])
+
+        let breeds = try await RemotePersonaRepository(apiClient: StubAPIClient(response: response)).loadMetBreeds()
+
+        #expect(breeds == [MetBreed(code: "shiba", firstMetAt: Date(timeIntervalSince1970: 1_797_768_000))])
+        await #expect(throws: ClaudeError.unexpectedResponse) {
+            try await RemotePersonaRepository(apiClient: StubAPIClient(response: .object(["persona": .null]))).loadMetBreeds()
+        }
     }
 
     @Test("이미 펫이 있어 입양이 막히면 alreadyAdopted로 알려 준다")

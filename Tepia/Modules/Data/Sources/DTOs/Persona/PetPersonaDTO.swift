@@ -10,6 +10,7 @@ enum PetPersonaDTO {
         persona.temperamentCode = json["temperament"]?.stringValue
         persona.breedCode = json["breed"]?.stringValue
         persona.adoptionSourceCode = json["adoptionSource"]?.stringValue
+        persona.metAt = ServerDateDTO.toDomain(json["metAt"])
         persona.address = json["address"]?.stringValue.flatMap(Address.init(rawValue:))
         persona.favorites = Set((json["favorites"]?.arrayValue ?? []).compactMap { $0.stringValue.flatMap(Favorite.init(rawValue:)) })
         persona.fears = Set((json["fears"]?.arrayValue ?? []).compactMap { $0.stringValue.flatMap(Fear.init(rawValue:)) })
@@ -34,6 +35,15 @@ enum PetPersonaDTO {
         body["breed"] = persona.breedCode.map { .string($0) } ?? .null
         body["adoptionSource"] = persona.adoptionSourceCode.map { .string($0) } ?? .null
         return .object(body)
+    }
+}
+
+enum MetBreedDTO {
+    static func list(_ json: JSONValue?) -> [MetBreed]? {
+        json?.arrayValue?.compactMap { item in
+            guard let code = item["breed"]?.stringValue, let date = ServerDateDTO.toDomain(item["firstMetAt"]) else { return nil }
+            return MetBreed(code: code, firstMetAt: date)
+        }
     }
 }
 

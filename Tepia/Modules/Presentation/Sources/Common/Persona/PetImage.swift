@@ -11,10 +11,13 @@ struct PetImage: View {
     let breedCode: String
     let stage: LifeStage
     var pose: PetPose = .stand
+    /// 아직 만나지 못한 견종이면 윤곽만 보여 줘요.
+    var isSilhouette = false
 
     var body: some View {
         if let image = PetSprite.image(named: Self.assetName(breed: breedCode, stage: stage, pose: pose)) {
             Image(uiImage: image)
+                .renderingMode(isSilhouette ? .template : .original)
                 .resizable()
                 .interpolation(.none)
                 .scaledToFit()

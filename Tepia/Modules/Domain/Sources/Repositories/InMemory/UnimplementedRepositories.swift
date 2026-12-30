@@ -13,6 +13,10 @@ public struct UnimplementedPersonaRepository: PersonaRepository {
         throw unimplementedFailure("PersonaRepository.save")
     }
 
+    public func loadMetBreeds() async throws -> [MetBreed] {
+        throw unimplementedFailure("PersonaRepository.loadMetBreeds")
+    }
+
     public func drawCandidates(source: String) async throws -> [AdoptionCandidate] {
         throw unimplementedFailure("PersonaRepository.drawCandidates")
     }

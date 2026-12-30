@@ -53,11 +53,6 @@ extension DependencyValues {
 
 @Reducer
 public struct ChatFeature: Sendable {
-    @Reducer
-    public enum Destination {
-        case profileEditor(ProfileEditorFeature)
-    }
-
     @ObservableState
     public struct State: Equatable {
         var persona: PetPersona
@@ -79,7 +74,6 @@ public struct ChatFeature: Sendable {
         var bowl: BowlLevel = .full
         var placement: PetPlacement?
         var thought: String?
-        @Presents var destination: Destination.State?
 
         public init(persona: PetPersona, catalog: PersonaCatalog, mood: PetMood? = nil) {
             self.persona = persona
@@ -113,14 +107,14 @@ public struct ChatFeature: Sendable {
         case roomChanged([DecorationItem])
         case moodVisited(PetMood)
         case personaRefreshed(PetPersona)
+        /// 테피 탭에서 정보를 고쳤어요. 고치기 전의 대화는 이어 가지 않아요.
+        case personaEdited(PetPersona)
         case sendTapped
         case sendResponse(userMessageID: UUID, text: String, Result<ChatOutcome, any Error>)
         case resetTapped
-        case profileEditTapped
         case petMoveTapped
         case poseSelected(PetPose)
         case thoughtPreviewTapped
-        case destination(PresentationAction<Destination.Action>)
         case delegate(Delegate)
 
         public enum Delegate {
@@ -137,7 +131,7 @@ public struct ChatFeature: Sendable {
     @Dependency(\.continuousClock) var clock
     @Dependency(\.withRandomNumberGenerator) var withRandomNumberGenerator
 
-    private enum CancelID { case thought, reveal, typing }
+    private enum CancelID { case thought, reveal, typing, send }
 
     static let thoughtChance = 0.8
     static let thoughtDuration: Duration = .seconds(5)
@@ -225,10 +219,6 @@ public struct ChatFeature: Sendable {
             case .resetTapped:
                 return resetConversation(&state)
 
-            case .profileEditTapped:
-                state.destination = .profileEditor(ProfileEditorFeature.State(persona: state.persona, catalog: state.catalog))
-                return .none
-
             case .petMoveTapped:
                 movePet(&state)
                 return .none
@@ -245,16 +235,17 @@ public struct ChatFeature: Sendable {
             case .thoughtPreviewTapped:
                 return think(&state)
 
-            case .destination(.presented(.profileEditor(.delegate(.saved(let persona))))):
+            case .personaEdited(let persona):
                 guard persona != state.persona else { return .none }
                 state.persona = persona
-                return resetConversation(&state)
+                state.isSending = false
+                state.isTyping = false
+                return .merge(.cancel(id: CancelID.send), .cancel(id: CancelID.typing), resetConversation(&state))
 
-            case .destination, .delegate:
+            case .delegate:
                 return .none
             }
         }
-        .ifLet(\.$destination, action: \.destination)
     }
 
     private func movePet(_ state: inout State) {
@@ -390,7 +381,8 @@ public struct ChatFeature: Sendable {
             chatActivityStore.setLastChatAt(sentAt)
             let result = await Result { try await chatRepository.send(text, history: history, situation: situation) }
             await send(.sendResponse(userMessageID: userMessage.id, text: text, result))
-        })
+        }
+        .cancellable(id: CancelID.send))
     }
 
     private func handle(
@@ -467,5 +459,3 @@ public struct ChatFeature: Sendable {
         return .none
     }
 }
-
-extension ChatFeature.Destination.State: Equatable {}

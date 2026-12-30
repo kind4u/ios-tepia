@@ -5,7 +5,7 @@ import Domain
 @Reducer
 public struct MainFeature: Sendable {
     public enum Tab: Hashable, Sendable {
-        case chat, walk, decoration, account
+        case chat, walk, decoration, pet, account
     }
 
     @Reducer
@@ -20,12 +20,14 @@ public struct MainFeature: Sendable {
         var chat: ChatFeature.State
         var walk = WalkCalendarFeature.State()
         var decoration: RoomDecorationFeature.State
+        var pet: PetFeature.State
         /// 적용한 뒤 테피가 아직 보지 못한 아이템이에요.
         var unseenItems: [DecorationItem] = []
         @Presents var destination: Destination.State?
 
         public init(persona: PetPersona, catalog: PersonaCatalog, decoration: RoomDecorationSnapshot? = nil) {
             self.decoration = RoomDecorationFeature.State(catalog: catalog, saved: decoration)
+            pet = PetFeature.State(persona: persona, catalog: catalog)
             chat = ChatFeature.State(persona: persona, catalog: catalog)
             chat.toy = self.decoration.applied?[.toy]
         }
@@ -36,6 +38,7 @@ public struct MainFeature: Sendable {
         case chat(ChatFeature.Action)
         case walk(WalkCalendarFeature.Action)
         case decoration(RoomDecorationFeature.Action)
+        case pet(PetFeature.Action)
         case guardTestTapped
         case introReplayTapped
         case destination(PresentationAction<Destination.Action>)
@@ -53,10 +56,18 @@ public struct MainFeature: Sendable {
         Scope(state: \.chat, action: \.chat) { ChatFeature() }
         Scope(state: \.walk, action: \.walk) { WalkCalendarFeature() }
         Scope(state: \.decoration, action: \.decoration) { RoomDecorationFeature() }
+        Scope(state: \.pet, action: \.pet) { PetFeature() }
         Reduce { state, action in
             switch action {
             case .chat(.delegate(.personaMissing)):
                 return .send(.delegate(.personaMissing))
+
+            case .chat(.personaRefreshed(let persona)):
+                state.pet.persona = persona
+                return .none
+
+            case .pet(.delegate(.personaEdited(let persona))):
+                return .send(.chat(.personaEdited(persona)))
 
             case .decoration(.delegate(.applied(let newItems))):
                 state.unseenItems += newItems
@@ -90,7 +101,7 @@ public struct MainFeature: Sendable {
                 state.destination = nil
                 return .send(.delegate(.personaMissing))
 
-            case .binding, .chat, .walk, .decoration, .destination, .delegate:
+            case .binding, .chat, .walk, .decoration, .pet, .destination, .delegate:
                 return .none
             }
         }
