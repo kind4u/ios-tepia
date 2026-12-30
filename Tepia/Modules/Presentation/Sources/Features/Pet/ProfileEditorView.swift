@@ -57,7 +57,8 @@ struct ProfileEditorView: View {
                 if store.isSaving {
                     ProgressView()
                 } else {
-                    Button("저장") { store.send(.saveTapped) }
+                    Button("저장", systemImage: "checkmark", role: .confirm) { store.send(.saveTapped) }
+                        .tint(.blue)
                         .disabled(!store.canSave)
                 }
             }

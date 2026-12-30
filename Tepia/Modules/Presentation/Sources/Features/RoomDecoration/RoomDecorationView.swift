@@ -32,14 +32,15 @@ struct RoomDecorationView: View {
             .toolbar {
                 if store.hasChanges {
                     ToolbarItem(placement: .cancellationAction) {
-                        Button("되돌리기") { store.send(.revertTapped) }
+                        Button("되돌리기", systemImage: "arrow.counterclockwise") { store.send(.revertTapped) }
                             .disabled(store.isSaving)
                     }
                     ToolbarItem(placement: .confirmationAction) {
                         if store.isSaving {
                             ProgressView()
                         } else {
-                            Button("적용") { store.send(.applyTapped) }
+                            Button("적용", systemImage: "checkmark", role: .confirm) { store.send(.applyTapped) }
+                                .tint(.blue)
                         }
                     }
                 }
