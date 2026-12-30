@@ -56,7 +56,7 @@ export default {
 
     try {
       // 스플래시에서 요약하지 못한 지난 대화가 있으면 새 대화의 첫 메시지에서 정리
-      if (history.length === 0) {
+      if (!history.some((m) => m.role === "user")) {
         await summarizePending(db, userId, situation.timeZone, conversationId).catch((error) => {
           console.error("summarize_pending", error)
         })
@@ -83,7 +83,7 @@ export default {
       if (!persona) {
         return Response.json({ kind: "needsPersona" })
       }
-      const systemPrompt = personaPrompt(persona, catalog, situation, memories, backstory, scene)
+      const systemPrompt = personaPrompt(persona, catalog, situation, memories, backstory, scene, history[0]?.role === "assistant")
       const cooldownSeconds: number = status?.[0]?.cooldown_seconds ?? 0
       const watching: boolean = status?.[0]?.watching ?? false
 

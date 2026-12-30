@@ -1,6 +1,7 @@
 import "@supabase/functions-js/edge-runtime.d.ts"
 import { withSupabase } from "@supabase/server"
 import { loadCatalog } from "../_shared/catalog.ts"
+import { loadLines } from "../_shared/lines.ts"
 import { loadCandidates, loadPersona, updateProfile } from "../_shared/personas.ts"
 import { parseProfile } from "../_shared/prompts.ts"
 
@@ -11,10 +12,18 @@ export default {
 
     try {
       if (req.method === "GET") {
-        const [persona, catalog] = await Promise.all([loadPersona(db, userId), loadCatalog(db)])
+        const [persona, catalog, lines] = await Promise.all([
+          loadPersona(db, userId),
+          loadCatalog(db),
+          loadLines(db).catch((error) => {
+            console.error("load_lines", error)
+            return {} as Awaited<ReturnType<typeof loadLines>>
+          }),
+        ])
+        const temperaments = catalog.temperaments.map((t) => ({ ...t, lines: lines[t.code] ?? [] }))
         // 온보딩 중에 앱을 다시 열면 뽑아 둔 후보부터 보여 주도록 함께 줌
         const candidates = persona ? [] : await loadCandidates(db, userId)
-        return Response.json({ persona, catalog, candidates })
+        return Response.json({ persona, catalog: { ...catalog, temperaments }, candidates })
       }
 
       if (req.method === "PUT") {

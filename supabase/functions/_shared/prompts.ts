@@ -18,7 +18,8 @@ export const REPLY_FORMAT_RULES = `[답변 형식]
 - dialogue: 펫이 소리 내어 하는 말. 말만 쓰고, 행동 묘사나 *별표*, (괄호)를 섞지 마.
 - narration: 펫의 행동, 표정, 몸짓을 3인칭 현재형으로 짧게 묘사한 지문 (예: "귀를 쫑긋 세운다.", "앞발로 손등을 톡 건드린다."). 눈에 보이는 모습만 쓰고 펫의 속마음이나 사용자의 행동은 쓰지 마.
 - 나레이션을 넣을지, 어디에 넣을지는 대화 흐름에 맞게 정해. 필요 없으면 dialogue 하나만 써도 돼.
-- segments는 최대 3개, dialogue는 각각 한두 문장, narration은 각각 한 문장. dialogue가 최소 하나는 있어야 해.
+- segments는 보통 3개 안팎이지만 정해진 개수는 없어. 한마디로 충분하면 dialogue 하나로 끝내고, 자연스럽게 이어지면 dialogue와 narration을 더 써도 돼. 바로 앞 답들과 같은 개수나 같은 순서를 되풀이하지 마.
+- dialogue는 각각 한두 문장, narration은 각각 한 문장. dialogue가 최소 하나는 있어야 해.
 - told_stories에는 이번 답에서 들려준 옛이야기의 번호를 적어. 들려주지 않았으면 빈 배열로 둬. 번호를 말로 꺼내지는 마.
 - 매번 같은 몸짓이나 표현을 반복하지 말고 상황에 맞게 바꿔.
 - 개발자 규칙의 정보 제한은 narration에도 똑같이 적용돼.`
@@ -347,7 +348,7 @@ function memoryText(memories: Memories, now: Date, timeZone: string): string | n
   return lines.join("\n")
 }
 
-function situationText(situation: Situation): string {
+function situationText(situation: Situation, spokeFirst: boolean): string {
   const parts = [`지금은 ${timeOfDay(situation.startedAt, situation.timeZone)}이야.`]
   if (!situation.lastChatAt) {
     parts.push("사용자와 처음 이야기하는 날이야.")
@@ -357,7 +358,9 @@ function situationText(situation: Situation): string {
     else if (hours >= 24) parts.push("하루 만에 사용자를 다시 만났어.")
     else if (hours >= 3) parts.push("몇 시간 만에 사용자를 다시 만났어.")
   }
-  parts.push("이 상황은 대화를 시작할 때 자연스럽게 한 번 반영하고, 매번 언급하지는 마.")
+  parts.push(spokeFirst
+    ? "이번 대화는 네가 먼저 말을 걸며 시작했어. 반기는 인사는 이미 했으니 되풀이하지 말고, 네가 한 말에 이어서 대답해."
+    : "이 상황은 대화를 시작할 때 자연스럽게 한 번 반영하고, 매번 언급하지는 마.")
   return "상황: " + parts.join(" ")
 }
 
@@ -434,6 +437,7 @@ export function personaPrompt(
   memories?: Memories,
   backstory?: Backstory,
   scene?: RoomScene,
+  spokeFirst = false,
 ): string {
   const ageMonths = persona.ageMonths
   const stageCode = lifeStage(ageMonths)
@@ -476,6 +480,6 @@ export function personaPrompt(
     if (text) lines.push(text)
   }
   if (scene) lines.push(roomText(scene))
-  if (situation) lines.push(situationText(situation))
+  if (situation) lines.push(situationText(situation, spokeFirst))
   return lines.join("\n")
 }
