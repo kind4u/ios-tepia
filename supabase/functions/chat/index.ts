@@ -7,6 +7,7 @@ import { loadMemories, summarizePending } from "../_shared/memory.ts"
 import { applyMoodEvent } from "../_shared/mood.ts"
 import { loadPersona } from "../_shared/personas.ts"
 import { parseSituation, pastNotice, personaPrompt, weatherNotice } from "../_shared/prompts.ts"
+import { loadScene } from "../_shared/room.ts"
 import { areaOf, currentWeather } from "../_shared/weather.ts"
 
 const CLASSIFIER_CONTEXT = 6
@@ -61,7 +62,7 @@ export default {
         })
       }
 
-      const [{ data: status, error }, persona, catalog, memories, backstory] = await Promise.all([
+      const [{ data: status, error }, persona, catalog, memories, backstory, scene] = await Promise.all([
         db.rpc("strike_status", { p_user_id: userId }),
         loadPersona(db, userId),
         loadCatalog(db),
@@ -73,12 +74,16 @@ export default {
           console.error("load_backstory", error)
           return undefined
         }),
+        loadScene(db, userId).catch((error) => {
+          console.error("load_scene", error)
+          return undefined
+        }),
       ])
       if (error) throw error
       if (!persona) {
         return Response.json({ kind: "needsPersona" })
       }
-      const systemPrompt = personaPrompt(persona, catalog, situation, memories, backstory)
+      const systemPrompt = personaPrompt(persona, catalog, situation, memories, backstory, scene)
       const cooldownSeconds: number = status?.[0]?.cooldown_seconds ?? 0
       const watching: boolean = status?.[0]?.watching ?? false
 
