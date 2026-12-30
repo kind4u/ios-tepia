@@ -66,9 +66,13 @@ public enum JSONValue: Codable, Equatable, Sendable {
         return nil
     }
 
-    public var prettyPrinted: String {
+    public var prettyPrinted: String { encoded([.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]) }
+
+    public var compactPrinted: String { encoded([.sortedKeys, .withoutEscapingSlashes]) }
+
+    private func encoded(_ formatting: JSONEncoder.OutputFormatting) -> String {
         let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
+        encoder.outputFormatting = formatting
         guard let data = try? encoder.encode(self) else { return "" }
         return String(decoding: data, as: UTF8.self)
     }

@@ -122,13 +122,42 @@ struct WalkCalendarFeatureTests {
         }
     }
 
-    @Test("허용된 상태에서는 앱으로 돌아와도 다시 불러오지 않는다")
-    func sceneBecameActive_whenAuthorized_doesNothing() async {
+    @Test("탭으로 다시 돌아오면 보던 달을 유지한 채 걸음을 새로 불러온다")
+    func task_whenReopened_refreshesSameMonth() async {
+        let count = Mutex(1_000)
+        let store = makeStore(steps: { _ in [DailySteps(day: Self.date(2026, 11, 30), count: count.withLock { $0 })] })
+        store.exhaustivity = .off
+        await store.send(.task)
+        await store.receive(\.loaded)
+        await store.send(.previousMonthTapped)
+        await store.receive(\.loaded)
+
+        count.withLock { $0 = 2_500 }
+        await store.send(.task)
+        #expect(!store.state.isLoading)
+        await store.receive(\.loaded)
+        #expect(store.state.month == Self.date(2026, 11, 1))
+        #expect(store.state.monthTotal == 2_500)
+    }
+
+    @Test("날이 바뀐 뒤 돌아오면 오늘로 옮긴다")
+    func task_whenDayChanged_movesToToday() async {
         let store = makeStore()
         store.exhaustivity = .off
         await store.send(.task)
         await store.receive(\.loaded)
 
+        store.dependencies.date.now = Self.date(2027, 1, 1, hour: 9)
+        await store.send(.sceneBecameActive)
+        await store.receive(\.loaded)
+        #expect(store.state.selectedDay == Self.date(2027, 1, 1))
+        #expect(store.state.month == Self.date(2027, 1, 1))
+        #expect(!store.state.canGoNext)
+    }
+
+    @Test("산책 탭을 연 적이 없으면 앱으로 돌아와도 권한을 묻지 않는다")
+    func sceneBecameActive_beforeOpening_doesNothing() async {
+        let store = makeStore()
         await store.send(.sceneBecameActive)
     }
 

@@ -1,9 +1,10 @@
 import { isDeveloper } from "./dev.ts"
+import type { RoomScene } from "./prompts.ts"
 
 // deno-lint-ignore no-explicit-any
 type Db = any
 
-const SLOTS = ["large", "small", "rug", "toy"] as const
+const SLOTS = ["room", "large", "small", "rug", "toy"] as const
 type Slot = typeof SLOTS[number]
 
 /** 자리마다 설치한 아이템. null이면 비운 자리 */
@@ -40,7 +41,7 @@ export async function loadOwned(db: Db, userId: string): Promise<Owned> {
   if (acquired.error) throw acquired.error
   const all = isDeveloper(userId)
   const acquiredItems = new Set(acquired.data.map((row: { item: string }) => row.item))
-  const owned: Owned = { large: {}, small: {}, rug: {}, toy: {} }
+  const owned: Owned = { room: {}, large: {}, small: {}, rug: {}, toy: {} }
   for (const { code, slot, required_breed } of items.data as { code: string; slot: Slot; required_breed: string | null }[]) {
     owned[slot][code] = all || required_breed === null || acquiredItems.has(code)
   }
@@ -58,4 +59,24 @@ export async function saveInstalled(db: Db, userId: string, installed: Installed
   const { error } = await db.from("room_decorations")
     .upsert({ user_id: userId, ...installed, updated_at: new Date().toISOString() })
   if (error) throw error
+}
+
+// 앱의 RoomDecoration.initial과 같아야 함
+const INITIAL: Installed = { room: "study", large: "desk", small: "plant", rug: null, toy: null }
+
+/** 테피에게 알려 줄 지금 방의 모습 */
+export async function loadScene(db: Db, userId: string): Promise<RoomScene> {
+  const [items, saved] = await Promise.all([
+    db.from("decoration_items").select("code, description"),
+    loadInstalled(db, userId),
+  ])
+  if (items.error) throw items.error
+  const descriptions = new Map((items.data as { code: string; description: string }[]).map((i) => [i.code, i.description]))
+  const installed = saved ?? INITIAL
+  const describe = (code: string | null) => code ? descriptions.get(code) ?? null : null
+  return {
+    background: describe(installed.room ?? INITIAL.room),
+    furniture: [installed.large, installed.small, installed.rug].map(describe).filter((d) => d !== null),
+    toy: describe(installed.toy),
+  }
 }

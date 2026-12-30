@@ -5,7 +5,7 @@ import SwiftUI
 
 struct ChatView: View {
     @Bindable var store: StoreOf<ChatFeature>
-    @Environment(\.scenePhase) private var scenePhase
+    var decoration: RoomDecoration?
     @FocusState private var isInputFocused: Bool
     @State private var sceneHeight: CGFloat = 0
     @State private var topInset: CGFloat = 0
@@ -33,8 +33,6 @@ struct ChatView: View {
         guard isInputFocused else { return closedCurtainGap }
         return min(closedCurtainGap, max(Self.openCurtainGap, visibleListHeight - messagesHeight))
     }
-
-    private var isDecorating: Bool { store.destination?.is(\.roomDecoration) ?? false }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -65,21 +63,17 @@ struct ChatView: View {
                         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { inputBarHeight = $0 }
                 }
         }
-        .opacity(isDecorating ? 0 : 1)
-        .allowsHitTesting(!isDecorating)
-        .accessibilityHidden(isDecorating)
         .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.top } action: { topInset = $0 }
         .background {
             TimelineView(.everyMinute) { context in
                 PetRoom(
                     breedCode: store.persona.breedCode,
                     stage: store.persona.stage,
-                    room: store.room,
                     time: store.timeOverride ?? TimeOfDay(date: context.date),
                     bowl: store.bowl,
                     placement: store.placement,
                     thought: store.thought,
-                    decoration: store.decoration
+                    decoration: decoration
                 )
             }
                 .offset(y: -sceneLift)
@@ -88,87 +82,28 @@ struct ChatView: View {
                 .onTapGesture { isInputFocused = false }
         }
         .animation(.easeOut(duration: 0.25), value: isInputFocused)
-        .animation(.easeInOut(duration: 0.25), value: isDecorating)
-        .task(id: scenePhase) {
-            guard scenePhase == .active else { return }
-            await store.send(.sceneBecameActive).finish()
-        }
-        .onChange(of: scenePhase) {
-            if scenePhase == .background { store.send(.sceneEnteredBackground) }
-        }
-        .sheet(item: $store.scope(state: \.destination?.profileEditor, action: \.destination.profileEditor)) { store in
-            ProfileEditorView(store: store)
-        }
-        .sheet(item: $store.scope(state: \.destination?.guardTest, action: \.destination.guardTest)) { store in
-            GuardTestView(store: store)
-        }
-        .sheet(item: $store.scope(state: \.destination?.walkCalendar, action: \.destination.walkCalendar)) { store in
-            WalkCalendarView(store: store)
-        }
-        .sheet(item: $store.scope(state: \.destination?.roomDecoration, action: \.destination.roomDecoration)) { store in
-            RoomDecorationView(store: store)
-        }
-        .fullScreenCover(item: $store.scope(state: \.destination?.intro, action: \.destination.intro)) { store in
-            IntroView(store: store)
-        }
     }
 
     private var header: some View {
-        VStack(spacing: 10) {
-            HStack {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("🐶 \(store.persona.safeName) · \(store.persona.ageDescription)")
-                        .font(.headline)
-                    Text(headerDetail)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-                Spacer()
-
-                Button("걸음 기록", systemImage: "figure.walk") { presentSheet(.walkCalendarTapped) }
-                    .labelStyle(.iconOnly)
-                Button("방 꾸미기", systemImage: "sofa") { presentSheet(.roomDecorationTapped) }
-                    .labelStyle(.iconOnly)
-                    .disabled(store.savedDecoration == nil)
-                Button("프로필 편집", systemImage: "pencil") { presentSheet(.profileEditTapped) }
-                    .labelStyle(.iconOnly)
-                    .disabled(store.isSending)
-                Button("새 대화", systemImage: "arrow.counterclockwise") { store.send(.resetTapped) }
-                    .labelStyle(.iconOnly)
-                    .disabled(store.isSending || store.messages.isEmpty)
-                #if DEBUG
-                Menu("개발 도구", systemImage: "wrench.and.screwdriver") {
-                    Button("입력 검사 테스트", systemImage: "checklist") { presentSheet(.guardTestTapped) }
-                    Button("소개 다시 보기", systemImage: "sparkles") { presentSheet(.introReplayTapped) }
-                    Picker("방 배경", selection: $store.room) {
-                        ForEach(RoomTemplate.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-                    }
-                    Picker("시간대", selection: $store.timeOverride) {
-                        Text("지금 시각").tag(TimeOfDay?.none)
-                        ForEach(TimeOfDay.allCases, id: \.self) { Text($0.rawValue).tag(TimeOfDay?.some($0)) }
-                    }
-                    Picker("밥그릇", selection: $store.bowl) {
-                        ForEach(BowlLevel.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-                    }
-                    Picker("자세", selection: Binding(
-                        get: { store.placement?.pose ?? .stand },
-                        set: { store.send(.poseSelected($0)) }
-                    )) {
-                        ForEach(PetPose.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-                    }
-                    Button("자리 옮기기", systemImage: "arrow.left.and.right") { store.send(.petMoveTapped) }
-                    Button("생각 풍선 띄우기", systemImage: "bubble") { store.send(.thoughtPreviewTapped) }
-                }
-                .labelStyle(.iconOnly)
-                #endif
-            }
-
-            MoodGauge(mood: store.mood)
+        HStack(spacing: 8) {
+            MoodGauge(mood: store.mood, title: store.persona.safeName)
+                .background(.regularMaterial, in: .capsule)
+            headerButton("새 대화", systemImage: "arrow.counterclockwise") { store.send(.resetTapped) }
+                .disabled(store.isSending || !store.hasConversation)
         }
-        .padding(12)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16))
         .padding(.horizontal, 12)
         .padding(.top, 4)
+    }
+
+    private func headerButton(_ title: String, systemImage: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Label(title, systemImage: systemImage)
+                .labelStyle(.iconOnly)
+                .font(.subheadline)
+                .frame(width: 36, height: 36)
+                .contentShape(.circle)
+        }
+        .background(.regularMaterial, in: .circle)
     }
 
     private var conversation: some View {
@@ -183,11 +118,14 @@ struct ChatView: View {
                             .padding(.top, 24)
                     }
                     ForEach(store.messages) { message in
-                        MessageBubble(message: message)
+                        MessageBubble(message: message, segments: store.state.visibleSegments(of: message))
                             .id(message.id)
                     }
-                    if store.isSending {
+                    if store.isTyping || store.revealedCount != nil {
+                        // 새 조각이 떠오른 뒤에 그 아래에서 다시 나타나야 점이 튀어 내려가 보이지 않아요.
                         TypingBubble()
+                            .fadeUp(order: store.isTyping ? 0 : 4)
+                            .id(store.revealedCount)
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
                 }
@@ -230,38 +168,42 @@ struct ChatView: View {
     }
 
     private var inputBar: some View {
-        VStack(spacing: 8) {
+        VStack(spacing: 6) {
             if let errorText = store.errorText {
                 Text(errorText)
                     .font(.footnote)
                     .foregroundStyle(.red)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 6)
+                    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
             }
 
-            HStack(alignment: .bottom, spacing: 8) {
+            HStack(alignment: .bottom, spacing: 4) {
                 TextField("\(store.persona.safeName)에게 말 걸기", text: $store.input, axis: .vertical)
                     .lineLimit(1...2)
                     .textFieldStyle(.plain)
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 9)
-                    .frame(minHeight: 40)
-                    .background(Brand.surface, in: RoundedRectangle(cornerRadius: 20))
+                    .padding(.leading, 14)
+                    .padding(.vertical, 8)
+                    .frame(minHeight: 38)
                     .focused($isInputFocused)
                 Button { store.send(.sendTapped) } label: {
                     Image(systemName: "paperplane.fill")
+                        .font(.footnote)
                         .foregroundStyle(Brand.onPrimary)
-                        .frame(width: 40, height: 40)
+                        .frame(width: 30, height: 30)
                         .background(Brand.primary, in: Circle())
                         .opacity(store.canSend ? 1 : 0.4)
+                        .padding(4)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("보내기")
                 .disabled(!store.canSend)
             }
+            .background(Brand.surface, in: RoundedRectangle(cornerRadius: 19))
         }
-        .padding(10)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16))
         .padding(.horizontal, 12)
-        .padding(.vertical, 8)
+        .padding(.vertical, 6)
     }
 
     private func scrollToLast(_ proxy: ScrollViewProxy) {
@@ -269,48 +211,42 @@ struct ChatView: View {
             proxy.scrollTo(Self.listID, anchor: .bottom)
         }
     }
-
-    private var headerDetail: String {
-        [store.catalog.breed(code: store.persona.breedCode)?.label, store.persona.stage.label, store.temperament.label]
-            .compactMap { $0 }
-            .joined(separator: " · ")
-    }
-
-    private func presentSheet(_ action: ChatFeature.Action) {
-        isInputFocused = false
-        store.send(action)
-    }
 }
 
 private struct MessageBubble: View {
     let message: ChatMessage
+    let segments: [ReplySegment]
 
     private var isUser: Bool { message.role == .user }
 
     private var lastDialogueID: ReplySegment.ID? {
-        message.segments.last { $0.kind == .dialogue }?.id
+        segments.last { $0.kind == .dialogue }?.id
     }
 
     var body: some View {
         VStack(alignment: isUser ? .trailing : .leading, spacing: 4) {
             VStack(alignment: isUser ? .trailing : .leading, spacing: 12) {
-                ForEach(message.segments) { segment in
-                    switch segment.kind {
-                    case .dialogue:
-                        dialogue(segment.text, hasTail: segment.id == lastDialogueID)
-                    case .narration:
-                        Text(segment.text)
-                            .font(.subheadline)
-                            .italic()
-                            .floorCaption()
-                            .padding(.horizontal, BubbleShape.tailWidth)
+                ForEach(segments) { segment in
+                    Group {
+                        switch segment.kind {
+                        case .dialogue:
+                            dialogue(segment.text, hasTail: segment.id == lastDialogueID)
+                        case .narration:
+                            Text(segment.text)
+                                .font(.subheadline)
+                                .italic()
+                                .floorCaption()
+                                .padding(.horizontal, BubbleShape.tailWidth)
+                        }
                     }
+                    .fadeUp()
                 }
             }
-            if let usage = message.usage {
+            if let usage = message.usage, segments.count == message.segments.count {
                 Text(usage)
                     .font(.caption2)
                     .floorCaption()
+                    .fadeUp()
             }
         }
         .frame(maxWidth: .infinity, alignment: isUser ? .trailing : .leading)

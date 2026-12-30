@@ -25,6 +25,12 @@ public final class RemotePersonaRepository: PersonaRepository {
         return try Self.persona(in: json)
     }
 
+    public func loadMetBreeds() async throws -> [MetBreed] {
+        let json = try await apiClient.invoke("persona/met-breeds", method: "GET")
+        guard let breeds = MetBreedDTO.list(json["metBreeds"]) else { throw ClaudeError.unexpectedResponse }
+        return breeds
+    }
+
     public func drawCandidates(source: String) async throws -> [AdoptionCandidate] {
         let json = try await adoption("candidates", body: ["source": .string(source)])
         let candidates = AdoptionCandidateDTO.list(json["candidates"])

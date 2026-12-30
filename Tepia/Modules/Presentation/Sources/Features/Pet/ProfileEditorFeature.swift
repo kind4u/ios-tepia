@@ -6,11 +6,13 @@ public struct ProfileEditorFeature: Sendable {
     @ObservableState
     public struct State: Equatable {
         let catalog: PersonaCatalog
+        let original: PetPersona
         var draft: PetPersona
         var isSaving = false
         var saveError: String?
 
         init(persona: PetPersona, catalog: PersonaCatalog) {
+            original = persona
             draft = persona
             self.catalog = catalog
         }
@@ -20,12 +22,17 @@ public struct ProfileEditorFeature: Sendable {
         var trimmedName: String {
             draft.name.trimmingCharacters(in: .whitespacesAndNewlines)
         }
+
+        var canSave: Bool {
+            var trimmed = draft
+            trimmed.name = trimmedName
+            return !trimmedName.isEmpty && trimmed != original
+        }
     }
 
     public enum Action: BindableAction {
         case binding(BindingAction<State>)
-        case cancelTapped
-        case doneTapped
+        case saveTapped
         case saveResponse(Result<PetPersona, any Error>)
         case delegate(Delegate)
 
@@ -44,10 +51,7 @@ public struct ProfileEditorFeature: Sendable {
             case .binding:
                 return .none
 
-            case .cancelTapped:
-                return .run { _ in await dismiss() }
-
-            case .doneTapped:
+            case .saveTapped:
                 state.draft.name = state.trimmedName
                 state.saveError = nil
                 state.isSaving = true

@@ -40,6 +40,21 @@ export async function loadPersona(db: Db, userId: string, now = new Date()): Pro
   }
 }
 
+export interface MetBreed {
+  breed: string
+  firstMetAt: string
+}
+
+/** 지금까지 입양한 적 있는 견종 */
+export async function loadMetBreeds(db: Db, userId: string): Promise<MetBreed[]> {
+  const { data, error } = await db.from("met_breeds")
+    .select("breed, first_met_at")
+    .eq("user_id", userId)
+    .order("first_met_at")
+  if (error) throw error
+  return data.map((row: { breed: string; first_met_at: string }) => ({ breed: row.breed, firstMetAt: row.first_met_at }))
+}
+
 /** 이름·호칭·좋아하는 것·무서워하는 것만 바꿈. 펫이 없으면 false */
 export async function updateProfile(db: Db, userId: string, profile: Profile): Promise<boolean> {
   const { data, error } = await db.from("pet_personas")

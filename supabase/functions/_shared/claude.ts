@@ -114,6 +114,17 @@ function totalInputTokens(usage: Json): number {
     (usage?.cache_read_input_tokens ?? 0)
 }
 
+const SPOKE_FIRST = "(사용자가 아직 말하지 않았고, 네가 먼저 말을 건넸어.)"
+
+/** 펫이 먼저 건넨 고정 문구 앞에 빈 차례를 채워서, 대화가 늘 사용자부터 번갈아 이어지게 함 */
+export function alternate(messages: Message[]): Message[] {
+  return messages.flatMap((message, index): Message[] =>
+    message.role === "assistant" && messages[index - 1]?.role !== "user"
+      ? [{ role: "user", content: SPOKE_FIRST }, message]
+      : [message]
+  )
+}
+
 // 매번 달라지는 안내(날씨, 옛이야기)는 앞부분 캐시가 깨지지 않게 대화 맨 뒤에 붙임
 export async function send(messages: Message[], systemPrompt: string, notice?: string): Promise<Reply> {
   const json = await callClaude({
@@ -122,7 +133,7 @@ export async function send(messages: Message[], systemPrompt: string, notice?: s
     cache_control: { type: "ephemeral" },
     system: cachedSystem(systemPrompt + "\n\n" + REPLY_FORMAT_RULES + "\n\n" + SYSTEM_RULES),
     output_config: { effort: "low", format: { type: "json_schema", schema: REPLY_SCHEMA } },
-    messages: notice ? [...messages, { role: "system", content: notice }] : messages,
+    messages: notice ? [...alternate(messages), { role: "system", content: notice }] : alternate(messages),
   })
   if (json.stop_reason === "refusal") throw new RefusedError()
   if (json.stop_reason !== "end_turn") throw new Error(`unexpected_stop:${json.stop_reason}`)

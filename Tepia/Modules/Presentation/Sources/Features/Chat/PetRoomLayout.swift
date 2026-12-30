@@ -80,19 +80,15 @@ extension DecorationItem {
     }
 }
 
-extension RoomTemplate {
-    /// 한 번도 꾸미지 않은 방의 모습이에요.
-    var defaultDecoration: RoomDecoration {
-        switch self {
-        case .study: RoomDecoration([.desk, .plant])
-        case .cozy: RoomDecoration([.largePlant, .ovalRug])
-        case .garden: RoomDecoration([.monstera, .stripedRug])
-        }
-    }
+extension RoomDecoration {
+    var room: RoomTemplate { self[.room].flatMap { RoomTemplate(rawValue: $0.rawValue) } ?? .study }
+}
 
+extension RoomTemplate {
     /// 아이템 아랫변의 가운데가 놓이는 곳이에요. 세로로 긴 화면에서는 배경 양옆이 잘려서 가운데 82% 안에 둬요.
     fileprivate func bottom(of slot: DecorationSlot) -> CGPoint {
         switch (slot, self) {
+        case (.room, _): CGPoint(x: Self.canvas.width / 2, y: Self.canvas.height)
         case (.rug, _): CGPoint(x: 378, y: 764)
         case (.toy, _): CGPoint(x: 590, y: 718)
         case (.large, .study): CGPoint(x: 240, y: 606)

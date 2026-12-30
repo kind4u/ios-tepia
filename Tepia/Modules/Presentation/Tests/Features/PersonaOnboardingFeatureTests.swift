@@ -124,6 +124,7 @@ private struct AlreadyAdoptedRepository: PersonaRepository {
 
     func load() async throws -> PersonaSnapshot { PersonaSnapshot(persona: saved, catalog: .sample) }
     func save(_ persona: PetPersona) async throws -> PetPersona { persona }
+    func loadMetBreeds() async throws -> [MetBreed] { [] }
     func drawCandidates(source: String) async throws -> [AdoptionCandidate] { [] }
     func adopt(slot: Int, profile: PetPersona) async throws -> PetPersona { throw AdoptionError.alreadyAdopted }
     func resetForTesting() async throws {}

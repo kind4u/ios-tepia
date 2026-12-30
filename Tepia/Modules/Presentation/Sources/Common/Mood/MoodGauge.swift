@@ -3,24 +3,20 @@ import SwiftUI
 
 struct MoodGauge: View {
     let mood: PetMood?
+    var title = "기분"
 
     private var value: Int { mood?.value ?? 0 }
 
-    private var color: Color {
-        switch value {
-        case ...20: .red
-        case ...50: .yellow
-        default: .green
-        }
-    }
+    private var color: Color { PetMood.tint(for: value) }
 
     var body: some View {
         GlassEffectContainer {
             HStack(spacing: 10) {
                 Image(systemName: "heart.fill")
                     .foregroundStyle(color)
-                Text("기분")
+                Text(title)
                     .font(.subheadline.weight(.semibold))
+                    .lineLimit(1)
 
                 GeometryReader { proxy in
                     Capsule()
@@ -44,8 +40,18 @@ struct MoodGauge: View {
         }
         .animation(.spring(duration: 0.5), value: value)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("기분")
+        .accessibilityLabel(title == "기분" ? title : "\(title), 기분")
         .accessibilityValue(mood.map { "\($0.value)점" } ?? "불러오는 중")
+    }
+}
+
+extension PetMood {
+    static func tint(for value: Int) -> Color {
+        switch value {
+        case ...20: .red
+        case ...50: .yellow
+        default: .green
+        }
     }
 }
 

@@ -147,7 +147,7 @@ struct PersonaOnboardingView: View {
                         .foregroundStyle(.secondary)
                 }
             }
-            Text("이름과 좋아하는 것, 호칭은 나중에 프로필 편집에서 바꿀 수 있어요.")
+            Text("이름과 좋아하는 것, 호칭은 나중에 테피 탭에서 바꿀 수 있어요.")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
         }

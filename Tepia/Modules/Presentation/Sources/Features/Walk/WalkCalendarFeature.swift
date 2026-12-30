@@ -57,7 +57,6 @@ public struct WalkCalendarFeature: Sendable {
         case accessChecked(StepAccess)
         case loaded(month: Date, Result<[DailySteps], any Error>)
         case openSettingsTapped
-        case closeTapped
     }
 
     /// `weekday` 1(일요일)부터의 순서
@@ -67,7 +66,6 @@ public struct WalkCalendarFeature: Sendable {
     @Dependency(\.stepRepository) var stepRepository
     @Dependency(\.calendar) var calendar
     @Dependency(\.date.now) var now
-    @Dependency(\.dismiss) var dismiss
     @Dependency(\.openURL) var openURL
 
     public init() {}
@@ -76,8 +74,8 @@ public struct WalkCalendarFeature: Sendable {
         Reduce { state, action in
             switch action {
             case .task:
-                guard state.month == nil else { return .none }
                 let today = calendar.startOfDay(for: now)
+                guard state.today != today else { return load(&state) }
                 state.today = today
                 state.selectedDay = today
                 let month = calendar.dateInterval(of: .month, for: today)?.start ?? today
@@ -102,8 +100,9 @@ public struct WalkCalendarFeature: Sendable {
                 return .none
 
             case .sceneBecameActive:
-                guard state.access == .denied, let month = state.month else { return .none }
-                return show(month: month, &state)
+                // 권한을 묻는 창이 다른 탭에서 뜨지 않도록, 한 번이라도 연 뒤에만 다시 불러와요.
+                guard state.month != nil else { return .none }
+                return .send(.task)
 
             case .accessChecked(let access):
                 state.access = access
@@ -114,6 +113,7 @@ public struct WalkCalendarFeature: Sendable {
                 guard month == state.month else { return .none }
                 state.access = .authorized
                 state.isLoading = false
+                state.errorText = nil
                 state.steps = Dictionary(
                     list.map { (calendar.startOfDay(for: $0.day), $0.count) },
                     uniquingKeysWith: +
@@ -130,9 +130,6 @@ public struct WalkCalendarFeature: Sendable {
                 return .run { _ in
                     await openURL(URL(string: UIApplication.openSettingsURLString)!)
                 }
-
-            case .closeTapped:
-                return .run { _ in await dismiss() }
             }
         }
     }
@@ -147,8 +144,11 @@ public struct WalkCalendarFeature: Sendable {
         if state.selectedDay.map({ !state.days.contains($0) }) ?? true {
             state.selectedDay = state.days.contains(state.today) ? state.today : nil
         }
+        return load(&state)
+    }
 
-        guard let interval = calendar.dateInterval(of: .month, for: month) else { return .none }
+    private func load(_ state: inout State) -> Effect<Action> {
+        guard let month = state.month, let interval = calendar.dateInterval(of: .month, for: month) else { return .none }
         return .run { send in
             let access = await stepRepository.requestAccess()
             guard access == .authorized else {

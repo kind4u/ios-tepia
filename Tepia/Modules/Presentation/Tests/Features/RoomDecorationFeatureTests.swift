@@ -1,4 +1,5 @@
 import ComposableArchitecture
+import Core
 import Domain
 import Testing
 @testable import Presentation
@@ -6,54 +7,103 @@ import Testing
 @Suite("방 꾸미기")
 @MainActor
 struct RoomDecorationFeatureTests {
-    @Test("같은 자리의 아이템은 바뀌고, 비우기는 보고 있는 자리만 비운다")
-    func itemTapped_replacesSlot() async {
-        let store = makeStore(draft: RoomDecoration([.desk, .plant]))
-
-        await store.send(.itemTapped(.fabricSofa)) { $0.draft = RoomDecoration([.fabricSofa, .plant]) }
-        await store.send(.clearTapped) { $0.draft = RoomDecoration([.plant]) }
-    }
-
-    @Test("보유한 아이템만 놓을 수 있다")
-    func itemTapped_whenLocked_doesNothing() async {
-        let store = makeStore(draft: RoomDecoration(), ownedItems: [.shibaDoll])
-
-        await store.send(.itemTapped(.sledSofa))
-        await store.send(.itemTapped(.shibaDoll)) { $0.draft = RoomDecoration([.shibaDoll]) }
-    }
-
-    @Test("저장하면 저장한 모습을 알리고 닫는다")
-    func done_savesDraft() async {
-        let dismissed = LockIsolated(false)
-        let store = makeStore(draft: RoomDecoration([.duck])) {
+    @Test("불러오는 동안에는 비워 두고, 꾸민 적이 없거나 불러오지 못하면 기본 모습을 보여 준다")
+    func applied_fallsBackToInitial() async {
+        let store = TestStore(initialState: RoomDecorationFeature.State(catalog: .sample)) {
+            RoomDecorationFeature()
+        } withDependencies: {
             $0.roomDecorationRepository = InMemoryRoomDecorationRepository()
-            $0.dismiss = DismissEffect { dismissed.setValue(true) }
         }
+        #expect(store.state.applied == nil)
 
-        await store.send(.doneTapped) { $0.isSaving = true }
-        await store.receive(\.saveResponse.success) { $0.isSaving = false }
-        await store.receive(\.delegate)
-        #expect(dismissed.value)
+        await store.send(.loaded(.failure(ClaudeError.refused))) { $0.isUnavailable = true }
+        #expect(store.state.applied == .initial)
+
+        await store.send(.task)
+        await store.receive(\.loaded.success) {
+            $0.saved = RoomDecorationSnapshot()
+            $0.isUnavailable = false
+        }
+        #expect(store.state.applied == .initial)
     }
 
-    @Test("저장에 실패하면 고른 모습을 그대로 두고 오류를 보여 준다")
-    func done_whenFailed_keepsDraft() async {
-        let store = makeStore(draft: RoomDecoration([.duck])) { $0.roomDecorationRepository = FailingRepository() }
+    @Test("고른 모습은 미리보기에만 보이고, 적용한 모습과 같아지거나 되돌리면 바꾼 것이 없다")
+    func edit_changesOnlyPreview() async {
+        let store = makeStore(applied: RoomDecoration([.study, .desk, .plant]))
+        store.exhaustivity = .off
 
-        await store.send(.doneTapped) { $0.isSaving = true }
+        await store.send(.itemTapped(.garden))
+        await store.send(.itemTapped(.fabricSofa))
+        #expect(store.state.preview == RoomDecoration([.garden, .fabricSofa, .plant]))
+        #expect(store.state.applied == RoomDecoration([.study, .desk, .plant]))
+        #expect(store.state.hasChanges)
+
+        await store.send(.itemTapped(.study))
+        await store.send(.itemTapped(.desk))
+        #expect(!store.state.hasChanges)
+
+        await store.send(.itemTapped(.fabricSofa))
+        await store.send(.revertTapped)
+        #expect(!store.state.hasChanges)
+        #expect(store.state.preview == store.state.applied)
+    }
+
+    @Test("비우기는 보고 있는 자리만 비우고, 방은 비울 수 없다")
+    func clear_onlyCurrentSlot() async {
+        let store = makeStore(applied: RoomDecoration([.study, .desk, .plant]))
+        store.exhaustivity = .off
+
+        await store.send(.clearTapped)
+        #expect(!store.state.hasChanges)
+
+        await store.send(.binding(.set(\.slot, .large)))
+        await store.send(.clearTapped)
+        #expect(store.state.preview == RoomDecoration([.study, .plant]))
+    }
+
+    @Test("보유한 아이템만 놓을 수 있다", arguments: [DecorationItem.sledSofa, .cozy])
+    func itemTapped_whenNotOwned_doesNothing(item: DecorationItem) async {
+        await makeStore(applied: .initial).send(.itemTapped(item))
+    }
+
+    @Test("적용하면 저장한 모습으로 바뀐다")
+    func apply_savesDraft() async {
+        let store = makeStore(applied: .initial) {
+            $0.roomDecorationRepository = InMemoryRoomDecorationRepository(snapshot: RoomDecorationSnapshot(ownedItems: Self.owned))
+        }
+        store.exhaustivity = .off
+
+        await store.send(.itemTapped(.garden))
+        await store.send(.applyTapped) { $0.isSaving = true }
+        await store.receive(\.saveResponse.success) { $0.isSaving = false }
+        await store.receive(\.delegate.applied, [.garden])
+        #expect(store.state.applied == RoomDecoration([.garden, .desk, .plant]))
+        #expect(!store.state.hasChanges)
+    }
+
+    @Test("적용하지 못하면 고른 모습을 그대로 두고 오류를 보여 준다")
+    func apply_whenFailed_keepsDraft() async {
+        let store = makeStore(applied: .initial) { $0.roomDecorationRepository = FailingRepository() }
+        store.exhaustivity = .off
+
+        await store.send(.itemTapped(.garden))
+        await store.send(.applyTapped)
         await store.receive(\.saveResponse.failure) {
             $0.isSaving = false
-            $0.saveError = "저장하지 못했어요. 잠시 후 다시 시도해 주세요."
+            $0.saveError = "적용하지 못했어요. 잠시 후 다시 시도해 주세요."
         }
+        #expect(store.state.preview.room == .garden)
+        #expect(store.state.applied == .initial)
     }
 
+    private nonisolated static let owned: Set<DecorationItem> = [.study, .garden, .desk, .plant, .fabricSofa]
+
     private func makeStore(
-        draft: RoomDecoration,
-        ownedItems: Set<DecorationItem> = [.fabricSofa],
+        applied: RoomDecoration,
         dependencies: (inout DependencyValues) -> Void = { _ in }
     ) -> TestStoreOf<RoomDecorationFeature> {
         TestStore(initialState: RoomDecorationFeature.State(
-            saved: RoomDecorationSnapshot(ownedItems: ownedItems), draft: draft, catalog: .sample
+            catalog: .sample, saved: RoomDecorationSnapshot(decoration: applied, ownedItems: Self.owned)
         )) {
             RoomDecorationFeature()
         } withDependencies: {

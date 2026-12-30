@@ -3,6 +3,8 @@ public protocol PersonaRepository: Sendable {
     func load() async throws -> PersonaSnapshot
     /// 이름·호칭·좋아하는 것·무서워하는 것만 저장돼요. 견종·성격·나이는 입양으로만 정해져요.
     func save(_ persona: PetPersona) async throws -> PetPersona
+    /// 지금까지 입양한 적 있는 견종이에요. 다른 테피를 키워도 남아 있어요.
+    func loadMetBreeds() async throws -> [MetBreed]
     /// 이미 뽑아 둔 세트가 있으면 장소와 상관없이 그 세트가 와요.
     func drawCandidates(source: String) async throws -> [AdoptionCandidate]
     /// `profile`에서는 이름·호칭·좋아하는 것·무서워하는 것만 써요.
