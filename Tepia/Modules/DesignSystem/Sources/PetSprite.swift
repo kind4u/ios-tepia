@@ -141,4 +141,7 @@ public enum SceneSprite {
     public static let greeting = Image("Scene/greeting", bundle: .module)
     public static let walk = Image("Scene/walk", bundle: .module)
     public static let logo = Image("Scene/logo", bundle: .module)
+    /// 성장 소개의 왼쪽 자리에서 오른쪽을 보는 시바견이에요.
+    public static let growthPuppy = Image("Scene/growthPuppy", bundle: .module)
+    public static let growthAdult = Image("Scene/growthAdult", bundle: .module)
 }

@@ -94,6 +94,9 @@ private struct IntroPageView: View {
         case .promise:
             building("shelter")
 
+        case .growth:
+            GrowthArtwork()
+
         case .rebirth:
             HStack(spacing: 4) {
                 pet("goldenRetriever", .senior)
